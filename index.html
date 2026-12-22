@@ -1063,6 +1063,38 @@
                 font-weight: 500;
             }
         }
+    /* Poids de chaque ligne dans son portefeuille */
+        .weight-wrap {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 5px;
+            margin-top: 3px;
+        }
+        .weight-bar {
+            width: 38px;
+            height: 4px;
+            background: #e6ece8;
+            border-radius: 999px;
+            overflow: hidden;
+            flex-shrink: 0;
+        }
+        .weight-bar-fill {
+            display: block;
+            height: 100%;
+            background: var(--primary-color);
+            border-radius: 999px;
+            transition: width 0.25s ease;
+        }
+        .weight-text {
+            font-size: 0.7rem;
+            font-weight: 700;
+            color: var(--muted-color);
+            white-space: nowrap;
+        }
+        @media (max-width: 768px) {
+            .t-val .weight-wrap { justify-content: flex-start; }
+        }
     </style>
 </head>
 <body>
@@ -2226,6 +2258,19 @@
             const zoneTag = `<span class="tag-pill tag-zone" data-action="pick-zone" data-ticker="${escapeHtml(p.ticker)}" title="Cliquer pour modifier la zone">${escapeHtml(zone.short)}</span>`;
             const fifoTag = p.hasSells ? `<span class="tag-pill tag-fifo" title="Ventes déduites par position_id / FIFO">FIFO</span>` : '';
 
+            // Poids de la ligne dans son portefeuille (hors liquidités)
+            const weightPct = (typeof opts.weightPct === 'number' && !isNaN(opts.weightPct))
+                ? Math.max(0, Math.min(100, opts.weightPct))
+                : null;
+            const weightTitle = opts.weightTitle || 'Poids dans son portefeuille (hors liquidités)';
+            const weightSuffix = opts.weightSuffix || '';
+            const weightHtml = weightPct !== null
+                ? `<div class="weight-wrap" title="${escapeHtml(weightTitle)}">
+                        <span class="weight-bar"><span class="weight-bar-fill" style="width:${weightPct.toFixed(1)}%;"></span></span>
+                        <span class="weight-text tabular">${fmtPct(weightPct, false)}${escapeHtml(weightSuffix)}</span>
+                    </div>`
+                : '';
+
             const lotsHtml = p.openLots.map(lot => {
                 const lotIsUsd = lot.currency === 'USD';
                 const lotAsset = assets.find(a => (a.ticker || '').toUpperCase() === p.ticker);
@@ -2315,6 +2360,7 @@
                         <div class="right t-val">
                             <strong>${fmtMoney(p.valEur, 'EUR')}</strong>
                             ${isUsd ? `<span class="sub-line">${fmtMoney(p.valNative, 'USD')}</span>` : ''}
+                            ${weightHtml}
                         </div>
                         <div class="summary-actions t-act">
                             <button type="button" class="icon-btn" data-action="open-detail" data-ticker="${escapeHtml(p.ticker)}" data-broker="${escapeHtml(detailBroker)}" title="Détails de la position">⋮</button>
@@ -2351,6 +2397,40 @@
         function renderAll() {
             const full = computePortfolio(transactions);
             lastFifoResult = full;
+
+            // Totaux de valorisation (hors liquidités) par portefeuille et global — non faussés par la recherche
+            const brokerPosTotalsEur = {};
+            let allPosTotalEur = 0;
+            full.positionsByBrokerTicker.forEach(pos => {
+                brokerPosTotalsEur[pos.broker] = (brokerPosTotalsEur[pos.broker] || 0) + pos.valEur;
+                allPosTotalEur += pos.valEur;
+            });
+
+            const getLineWeightOpts = (p) => {
+                if (p.broker) {
+                    const bTotal = brokerPosTotalsEur[p.broker] || 0;
+                    const pct = bTotal > 0 ? (p.valEur / bTotal) * 100 : 0;
+                    return {
+                        weightPct: pct,
+                        weightTitle: `Poids dans ${displayBrokerName(p.broker)} (hors liquidités)`
+                    };
+                }
+                if (p.brokers && p.brokers.length === 1) {
+                    const bName = p.brokers[0];
+                    const bTotal = brokerPosTotalsEur[bName] || 0;
+                    const pct = bTotal > 0 ? (p.valEur / bTotal) * 100 : 0;
+                    return {
+                        weightPct: pct,
+                        weightTitle: `Poids dans ${displayBrokerName(bName)} (hors liquidités)`
+                    };
+                }
+                const pct = allPosTotalEur > 0 ? (p.valEur / allPosTotalEur) * 100 : 0;
+                return {
+                    weightPct: pct,
+                    weightSuffix: ' glob.',
+                    weightTitle: `Poids sur l'ensemble des portefeuilles (hors liquidités)`
+                };
+            };
 
             const rate = getRate();
             const toUsd = (val, cur) => {
@@ -2591,7 +2671,7 @@
                             </div>
                             <div class="group-body">
                                 <div class="ticker-list">
-                                    ${bPositions.length ? bPositions.map(p => renderTickerAccordionHtml(p, { showBrokerTag: false, showBrokerInLot: false })).join('') : '<div class="empty-state">Aucune position ouverte.</div>'}
+                                    ${bPositions.length ? bPositions.map(p => renderTickerAccordionHtml(p, { showBrokerTag: false, showBrokerInLot: false, ...getLineWeightOpts(p) })).join('') : '<div class="empty-state">Aucune position ouverte.</div>'}
                                 </div>
                             </div>
                         </div>`);
@@ -2659,7 +2739,7 @@
                                 </div>
                                 <div class="group-body">
                                     <div class="ticker-list">
-                                        ${z.positions.map(p => renderTickerAccordionHtml(p, { showBrokerTag: true, showBrokerInLot: true })).join('')}
+                                        ${z.positions.map(p => renderTickerAccordionHtml(p, { showBrokerTag: true, showBrokerInLot: true, ...getLineWeightOpts(p) })).join('')}
                                     </div>
                                 </div>
                             </div>`;
@@ -2671,7 +2751,7 @@
                 const listSource = activeBroker === 'ALL' ? full.flatPositions : brokerPositions;
                 const flatSorted = sortPositionList(listSource.filter(p => matchesSearch(p, q)));
                 container.innerHTML = flatSorted.length
-                    ? `<div class="ticker-list">${flatSorted.map(p => renderTickerAccordionHtml(p, { showBrokerTag: activeBroker === 'ALL', showBrokerInLot: activeBroker === 'ALL' })).join('')}</div>`
+                    ? `<div class="ticker-list">${flatSorted.map(p => renderTickerAccordionHtml(p, { showBrokerTag: activeBroker === 'ALL', showBrokerInLot: activeBroker === 'ALL', ...getLineWeightOpts(p) })).join('')}</div>`
                     : '<div class="empty-state">Aucune position ouverte pour ce filtre.</div>';
             }
 
