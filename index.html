@@ -1809,7 +1809,45 @@
             return parts.join(' • ');
         }
 
-        async function loadData() {
+        // --- SYNCHRONISATION & CHARGEMENT SUPABASE ---
+        let isLoadingData = false;
+        let isCheckingUpdates = false;
+        let isMutating = false;
+        let autoReloadTimer = null;
+        let lastRemoteCheckAt = 0;
+        let lastAssetsSig = '';
+        let lastCashSig = '';
+        let lastTxSig = '';
+
+        function buildAssetsSignature(list) {
+            return (list || [])
+                .map(a => `${String(a.ticker || '').trim().toUpperCase()}:${Number(a.current_price)}:${a.zone || ''}`)
+                .sort()
+                .join('|');
+        }
+
+        function buildCashSignature(entries) {
+            return (entries || [])
+                .map(row => `${row.broker}:${Number(row.cash_amount)}`)
+                .sort()
+                .join('|');
+        }
+
+        function buildTxSignature(list) {
+            return (list || [])
+                .map(t => `${t.id}`)
+                .sort()
+                .join('|');
+        }
+
+        function formatNowTimeShort() {
+            return new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        async function loadData(options = {}) {
+            if (isLoadingData) return;
+            isLoadingData = true;
+            const isAuto = Boolean(options && !(options instanceof Event) && options.reason === 'auto');
             const dot = document.getElementById('statusDot');
             const text = document.getElementById('statusText');
             try {
@@ -1870,6 +1908,14 @@
                     }
                 }
 
+                // Mémoriser la signature actuelle pour détecter les futures mises à jour
+                lastAssetsSig = buildAssetsSignature(assets);
+                lastCashSig = buildCashSignature(
+                    Object.entries(brokerCashMap).map(([broker, cash_amount]) => ({ broker, cash_amount }))
+                );
+                lastTxSig = buildTxSignature(transactions);
+                lastRemoteCheckAt = Date.now();
+
                 if (cashErrorMsg) showError(cashErrorMsg);
                 else hideError();
 
@@ -1878,13 +1924,17 @@
                 renderAll();
                 dot.classList.remove('error');
                 dot.classList.add('online');
-                text.textContent = 'En direct';
+                text.textContent = isAuto
+                    ? `Maj auto · ${formatNowTimeShort()}`
+                    : `En direct · ${formatNowTimeShort()}`;
             } catch (err) {
                 console.error(err);
                 dot.classList.remove('online');
                 dot.classList.add('error');
                 text.textContent = 'Erreur';
                 showError(`Erreur de connexion Supabase : ${err.message || err}`);
+            } finally {
+                isLoadingData = false;
             }
         }
 
@@ -2946,14 +2996,59 @@
 
         // --- CRUD SUPABASE ---
         async function deleteTx(id) {
-            if (!confirm('Supprimer cette transaction ?')) return false;
-            const { error } = await supabaseClient.from('portfolio_transactions').delete().eq('id', id);
-            if (error) {
-                showError(`Erreur suppression : ${error.message}`);
-                return false;
+            const tx = transactions.find(t => String(t.id) === String(id));
+            const targetId = tx ? tx.id : id;
+
+            let broker = null;
+            let brokerCur = 'EUR';
+            let impactInBrokerCur = 0;
+            let msg = 'Supprimer cette transaction ?';
+
+            if (tx) {
+                broker = tx.broker || 'Autre';
+                brokerCur = getBrokerCurrency(broker);
+                const txCur = tx.currency || brokerCur;
+                const impactNative = getTxCashImpact(tx);
+                impactInBrokerCur = Number(convertCurrency(impactNative, txCur, brokerCur).toFixed(2));
+                const label = tx.ticker ? `${tx.type} ${tx.ticker}` : tx.type;
+                if (impactInBrokerCur !== 0) {
+                    const adj = Number((-impactInBrokerCur).toFixed(2));
+                    msg = `Supprimer cette transaction (${label}) ?\n\nLes liquidités de ${displayBrokerName(broker)} seront ajustées automatiquement de ${fmtMoney(adj, brokerCur, true)}.`;
+                } else {
+                    msg = `Supprimer cette transaction (${label}) ?`;
+                }
             }
-            await loadData();
-            return true;
+
+            if (!confirm(msg)) return false;
+
+            isMutating = true;
+            try {
+                const { error } = await supabaseClient
+                    .from('portfolio_transactions')
+                    .delete()
+                    .eq('id', targetId);
+                if (error) {
+                    showError(`Erreur suppression : ${error.message}`);
+                    return false;
+                }
+
+                // Inverser automatiquement l'impact espèces dans portfolio_cash
+                if (tx && broker && impactInBrokerCur !== 0) {
+                    const currentCash = await fetchCurrentBrokerCash(broker);
+                    const newCash = Number((currentCash - impactInBrokerCur).toFixed(2));
+                    const cashRes = await saveBrokerCashToSupabase(broker, newCash, brokerCur);
+                    if (!cashRes.ok) {
+                        showError(`Transaction supprimée, mais erreur d'ajustement des liquidités (${broker}) : ${cashRes.error.message}`);
+                        await loadData();
+                        return true;
+                    }
+                }
+
+                await loadData();
+                return true;
+            } finally {
+                isMutating = false;
+            }
         }
 
         async function editPrice(ticker, oldPrice) {
@@ -3243,7 +3338,7 @@
         document.getElementById('txGross').addEventListener('input', syncDividendNet);
         document.getElementById('txWht').addEventListener('input', syncDividendNet);
 
-        // --- MISE À JOUR DES LIQUIDITÉS & GESTION SOLDE INSUFFISANT (ACHAT / VENTE) ---
+        // --- MISE À JOUR DES LIQUIDITÉS & GESTION SOLDE INSUFFISANT (TOUTES OPÉRATIONS) ---
         let pendingBuyTx = null;
 
         function convertCurrency(amount, fromCur, toCur) {
@@ -3293,98 +3388,103 @@
         }
 
         async function executeTradeWithCash(txData, depositInfo = null) {
-            const baseId = Date.now();
-            const depositAmt = depositInfo ? Number(Number(depositInfo.amount).toFixed(2)) : 0;
-            let depositSaved = false;
+            isMutating = true;
+            try {
+                const baseId = Date.now();
+                const depositAmt = depositInfo ? Number(Number(depositInfo.amount).toFixed(2)) : 0;
+                let depositSaved = false;
 
-            // 1) Si un approvisionnement a été renseigné, l'enregistrer d'abord dans l'historique
-            if (depositInfo && depositAmt > 0) {
-                const { error: errDep } = await supabaseClient.from('portfolio_transactions').insert({
-                    id: baseId,
-                    broker: txData.broker,
-                    date: depositInfo.date,
-                    tx_time: null,
-                    ticker: null,
-                    type: 'DEPOSIT',
-                    quantity: 0,
-                    price: depositAmt,
-                    fees: 0,
-                    currency: txData.brokerCur,
-                    gross_amount: null,
-                    withholding_tax: null,
-                    cash_amount: depositAmt,
-                    position_id: null,
-                    notes: `Approvisionnement avant achat${txData.ticker ? ' ' + txData.ticker : ''}`
-                });
-                if (errDep) {
-                    showError(`Erreur enregistrement de l'approvisionnement : ${errDep.message}`);
-                    alert(`Erreur enregistrement de l'approvisionnement : ${errDep.message}`);
-                    return false;
+                // 1) Si un approvisionnement a été renseigné, l'enregistrer d'abord dans l'historique
+                if (depositInfo && depositAmt > 0) {
+                    const { error: errDep } = await supabaseClient.from('portfolio_transactions').insert({
+                        id: baseId,
+                        broker: txData.broker,
+                        date: depositInfo.date,
+                        tx_time: null,
+                        ticker: null,
+                        type: 'DEPOSIT',
+                        quantity: 0,
+                        price: depositAmt,
+                        fees: 0,
+                        currency: txData.brokerCur,
+                        gross_amount: null,
+                        withholding_tax: null,
+                        cash_amount: depositAmt,
+                        position_id: null,
+                        notes: `Approvisionnement avant achat${txData.ticker ? ' ' + txData.ticker : ''}`
+                    });
+                    if (errDep) {
+                        showError(`Erreur enregistrement de l'approvisionnement : ${errDep.message}`);
+                        alert(`Erreur enregistrement de l'approvisionnement : ${errDep.message}`);
+                        return false;
+                    }
+                    depositSaved = true;
                 }
-                depositSaved = true;
-            }
 
-            // 2) Créer l'actif dans portfolio_assets si le ticker n'existe pas encore
-            if (txData.ticker && !assets.some(a => (a.ticker || '').toUpperCase() === txData.ticker)) {
-                const { error: errAsset } = await supabaseClient.from('portfolio_assets').insert({
+                // 2) Créer l'actif dans portfolio_assets si le ticker n'existe pas encore
+                if (txData.ticker && !assets.some(a => (a.ticker || '').toUpperCase() === txData.ticker)) {
+                    const { error: errAsset } = await supabaseClient.from('portfolio_assets').insert({
+                        ticker: txData.ticker,
+                        name: txData.ticker,
+                        type: 'ACTION',
+                        currency: txData.currency,
+                        current_price: Math.abs(txData.price),
+                        zone: getZoneIdForTicker(txData.ticker)
+                    });
+                    if (errAsset) {
+                        if (depositSaved) {
+                            await saveBrokerCashToSupabase(txData.broker, txData.currentCash + depositAmt, txData.brokerCur);
+                            await loadData();
+                        }
+                        showError(`Erreur création actif : ${errAsset.message}`);
+                        return false;
+                    }
+                }
+
+                // 3) Enregistrer l'opération principale (tous types)
+                const { error: errTx } = await supabaseClient.from('portfolio_transactions').insert({
+                    id: baseId + 1,
+                    broker: txData.broker,
+                    date: txData.date,
+                    tx_time: txData.txTimeToSend,
                     ticker: txData.ticker,
-                    name: txData.ticker,
-                    type: 'ACTION',
+                    type: txData.type,
+                    quantity: txData.qty,
+                    price: txData.price,
+                    fees: txData.fees,
                     currency: txData.currency,
-                    current_price: Math.abs(txData.price),
-                    zone: getZoneIdForTicker(txData.ticker)
+                    gross_amount: txData.grossAmount,
+                    withholding_tax: txData.withholdingTax,
+                    cash_amount: txData.cashAmount,
+                    position_id: txData.positionId,
+                    notes: txData.notes
                 });
-                if (errAsset) {
+                if (errTx) {
                     if (depositSaved) {
                         await saveBrokerCashToSupabase(txData.broker, txData.currentCash + depositAmt, txData.brokerCur);
                         await loadData();
                     }
-                    showError(`Erreur création actif : ${errAsset.message}`);
+                    showError(`Erreur enregistrement : ${errTx.message}`);
                     return false;
                 }
-            }
 
-            // 3) Enregistrer l'opération principale (ACHAT / VENTE / autre)
-            const { error: errTx } = await supabaseClient.from('portfolio_transactions').insert({
-                id: baseId + 1,
-                broker: txData.broker,
-                date: txData.date,
-                tx_time: txData.txTimeToSend,
-                ticker: txData.ticker,
-                type: txData.type,
-                quantity: txData.qty,
-                price: txData.price,
-                fees: txData.fees,
-                currency: txData.currency,
-                gross_amount: txData.grossAmount,
-                withholding_tax: txData.withholdingTax,
-                cash_amount: txData.cashAmount,
-                position_id: txData.positionId,
-                notes: txData.notes
-            });
-            if (errTx) {
-                if (depositSaved) {
-                    await saveBrokerCashToSupabase(txData.broker, txData.currentCash + depositAmt, txData.brokerCur);
-                    await loadData();
+                // 4) Mettre à jour automatiquement les liquidités pour TOUTES les opérations impactant le cash
+                if (txData.cashImpactBrokerCur !== 0 || depositAmt > 0) {
+                    const newCash = Number((txData.currentCash + depositAmt + txData.cashImpactBrokerCur).toFixed(2));
+                    const cashRes = await saveBrokerCashToSupabase(txData.broker, newCash, txData.brokerCur);
+                    if (!cashRes.ok) {
+                        showError(`Opération enregistrée, mais erreur de mise à jour des liquidités (${txData.broker}) : ${cashRes.error.message}`);
+                        await loadData();
+                        return true;
+                    }
                 }
-                showError(`Erreur enregistrement : ${errTx.message}`);
-                return false;
-            }
 
-            // 4) Mettre à jour automatiquement les liquidités pour un ACHAT ou une VENTE
-            if (txData.type === 'BUY' || txData.type === 'SELL') {
-                const newCash = Number((txData.currentCash + depositAmt + txData.cashImpactBrokerCur).toFixed(2));
-                const cashRes = await saveBrokerCashToSupabase(txData.broker, newCash, txData.brokerCur);
-                if (!cashRes.ok) {
-                    showError(`Opération enregistrée, mais erreur de mise à jour des liquidités (${txData.broker}) : ${cashRes.error.message}`);
-                    await loadData();
-                    return true;
-                }
+                hideError();
+                await loadData();
+                return true;
+            } finally {
+                isMutating = false;
             }
-
-            hideError();
-            await loadData();
-            return true;
         }
 
         function updateInsProjectedInfo() {
@@ -3531,10 +3631,8 @@
                 const positionId = rawPosId === '' ? null : (/^\d+$/.test(rawPosId) ? Number(rawPosId) : rawPosId);
                 const cashImpactBrokerCur = Number(convertCurrency(cashAmount, currency, brokerCur).toFixed(2));
 
-                let currentCash = 0;
-                if (type === 'BUY' || type === 'SELL') {
-                    currentCash = await fetchCurrentBrokerCash(broker);
-                }
+                // Récupérer le solde exact en base pour TOUTES les opérations
+                const currentCash = await fetchCurrentBrokerCash(broker);
 
                 const txData = {
                     broker,
@@ -3704,8 +3802,72 @@
 
         document.getElementById('btnFetchPrices').addEventListener('click', updateLivePrices);
 
+        // --- DÉTECTION AUTOMATIQUE DES MISES À JOUR (REALTIME + VÉRIFICATION LÉGÈRE) ---
+        async function checkForRemoteUpdates() {
+            if (isLoadingData || isCheckingUpdates || isMutating || document.hidden) return;
+            isCheckingUpdates = true;
+            lastRemoteCheckAt = Date.now();
+            try {
+                const [resA, resC, resT] = await Promise.all([
+                    supabaseClient.from('portfolio_assets').select('ticker,current_price,zone'),
+                    supabaseClient.from('portfolio_cash').select('broker,cash_amount'),
+                    supabaseClient.from('portfolio_transactions').select('id')
+                ]);
+                if (resA.error || resC.error || resT.error) return;
+
+                const newAssetsSig = buildAssetsSignature(resA.data || []);
+                const newCashSig = buildCashSignature(resC.data || []);
+                const newTxSig = buildTxSignature(resT.data || []);
+
+                if (newAssetsSig !== lastAssetsSig || newCashSig !== lastCashSig || newTxSig !== lastTxSig) {
+                    await loadData({ reason: 'auto' });
+                }
+            } catch {
+                // On ignore discrètement une micro-coupure réseau : la vérification suivante réessaiera
+            } finally {
+                isCheckingUpdates = false;
+            }
+        }
+
+        function scheduleAutoReload() {
+            if (isMutating) return;
+            if (autoReloadTimer) clearTimeout(autoReloadTimer);
+            autoReloadTimer = setTimeout(() => {
+                autoReloadTimer = null;
+                checkForRemoteUpdates();
+            }, 2500);
+        }
+
+        function startAutoSync() {
+            // 1) Écoute temps réel Supabase (instantané si activé dans Supabase)
+            try {
+                supabaseClient
+                    .channel('portfolio-live-updates')
+                    .on('postgres_changes', { event: '*', schema: 'public', table: 'portfolio_assets' }, scheduleAutoReload)
+                    .on('postgres_changes', { event: '*', schema: 'public', table: 'portfolio_cash' }, scheduleAutoReload)
+                    .on('postgres_changes', { event: '*', schema: 'public', table: 'portfolio_transactions' }, scheduleAutoReload)
+                    .subscribe();
+            } catch {
+                // Le contrôle périodique ci-dessous prend le relais
+            }
+
+            // 2) Vérification légère toutes les 60 s tant que l'onglet est visible
+            setInterval(() => {
+                if (!document.hidden) checkForRemoteUpdates();
+            }, 60000);
+
+            // 3) Vérification immédiate quand on revient sur l'onglet / déverrouille le téléphone
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden && (Date.now() - lastRemoteCheckAt > 10000)) {
+                    checkForRemoteUpdates();
+                }
+            });
+        }
+
         // Démarrage
-        loadData();
+        loadData().then(() => {
+            startAutoSync();
+        });
     </script>
 </body>
 </html>
