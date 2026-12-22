@@ -19,7 +19,7 @@ YAHOO_SYMBOL_MAP = {
     "ETZ": "ETZ.PA",
     "SEL": "SEL.PA",
     "STLAP": "STLAP.PA",
-    "ALXP": "ALXP.PA",
+    "ALLPL": "ALLPL.PA",
     "ORA": "ORA.PA",
     "AF": "AF.PA",
     "STM": "STM.PA",
@@ -30,11 +30,11 @@ YAHOO_SYMBOL_MAP = {
     "PUST": "PUST.PA",
     "WSRI": "WSRI.PA",
     # ETF Xetra (.DE), Amsterdam (.AS), Londres (.L)
-    "SXRG": "SXRG.DE",
+    "ISED": "ISED.AS",
     "36B3": "36B3.DE",
     "IS0E": "IS0E.DE",
     "IWDA": "IWDA.AS",
-    "SUSW": "SUSW.L",
+    "SUWS": "SUWS.L",
     "EIMI": "EIMI.L",
     "IAUP": "IAUP.L",
 }
