@@ -1470,6 +1470,56 @@
         </form>
     </dialog>
 
+    <!-- MODALE : LIQUIDITÉS INSUFFISANTES LORS D'UN ACHAT -->
+    <dialog id="modalInsufficientCash" style="max-width:430px;">
+        <div class="dlg-inner">
+            <div class="dlg-head">
+                <div>
+                    <h2>Liquidités insuffisantes</h2>
+                    <small id="insCashSubtitle" style="color:var(--muted-color);"></small>
+                </div>
+                <button type="button" class="dlg-close" data-close="modalInsufficientCash" aria-label="Fermer">✕</button>
+            </div>
+
+            <div class="estimate-box" style="margin-bottom:0.85rem;">
+                <div id="insCashSummary" class="tabular"></div>
+            </div>
+
+            <!-- Étape 1 : Question -->
+            <div id="insCashStepQuestion">
+                <p style="margin:0 0 0.9rem 0; font-weight:700; font-size:0.94rem;">
+                    Est-ce qu'un approvisionnement a récemment été réalisé ?
+                </p>
+                <div class="modal-actions" style="margin-top:0;">
+                    <button type="button" class="btn-cancel" data-close="modalInsufficientCash">Non, annuler</button>
+                    <button type="button" class="btn-submit" id="btnInsCashYes">Oui, ajouter le dépôt</button>
+                </div>
+                <button type="button" id="btnInsCashForce" style="width:100%; margin-top:0.55rem; padding:0.42rem; background:transparent; border:1px dashed #b0bec5; border-radius:6px; color:var(--muted-color); font-size:0.8rem; cursor:pointer;">
+                    Continuer l'achat sans dépôt (solde négatif)
+                </button>
+            </div>
+
+            <!-- Étape 2 : Saisie date & montant du dépôt -->
+            <form id="formInsufficientDeposit" style="display:none;">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="insDepositDate">Date de l'approvisionnement</label>
+                        <input type="date" id="insDepositDate" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="insDepositAmount" id="insDepositAmountLabel">Montant</label>
+                        <input type="number" step="0.01" min="0.01" id="insDepositAmount" required>
+                    </div>
+                </div>
+                <div id="insProjectedInfo" style="font-size:0.78rem; color:var(--muted-color); margin-bottom:0.5rem;" class="tabular"></div>
+                <div class="modal-actions">
+                    <button type="button" class="btn-cancel" id="btnInsCashBack">Retour</button>
+                    <button type="submit" class="btn-submit" id="btnInsDepositSubmit">Enregistrer &amp; acheter</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
     <!-- MODALE : CHANGER ZONE GÉOGRAPHIQUE EN 1 CLIC -->
     <dialog id="modalZonePicker" style="max-width:360px;">
         <form id="formZonePicker" method="dialog" class="dlg-inner">
@@ -3193,77 +3243,336 @@
         document.getElementById('txGross').addEventListener('input', syncDividendNet);
         document.getElementById('txWht').addEventListener('input', syncDividendNet);
 
-        document.getElementById('formTx').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const type = document.getElementById('txType').value;
-            const dateVal = document.getElementById('txDate').value;
-            const rawTime = document.getElementById('txTime').value.trim();
-            const rawTicker = document.getElementById('txTicker').value.trim().toUpperCase();
-            const ticker = rawTicker === '' ? null : rawTicker;
-            const currency = document.getElementById('txCurrency').value;
-            const price = parseFloat(document.getElementById('txPrice').value);
-            const qty = (type === 'BUY' || type === 'SELL') ? (parseFloat(document.getElementById('txQty').value) || 0) : 0;
-            const fees = (type === 'BUY' || type === 'SELL') ? (parseFloat(document.getElementById('txFees').value) || 0) : 0;
+        // --- MISE À JOUR DES LIQUIDITÉS & GESTION SOLDE INSUFFISANT (ACHAT / VENTE) ---
+        let pendingBuyTx = null;
 
-            const rawGross = document.getElementById('txGross').value;
-            const rawWht = document.getElementById('txWht').value;
-            const rawCash = document.getElementById('txCashAmount').value;
-            const rawPosId = document.getElementById('txPositionId').value.trim();
+        function convertCurrency(amount, fromCur, toCur) {
+            const n = Number(amount) || 0;
+            if (!fromCur || !toCur || fromCur === toCur) return n;
+            const rate = getRate();
+            if (fromCur === 'USD' && toCur === 'EUR') return n * rate;
+            if (fromCur === 'EUR' && toCur === 'USD') return rate > 0 ? n / rate : n;
+            return n;
+        }
 
-            // Adapte automatiquement tx_time au format déjà utilisé par Supabase (ISO ou HH:MM:SS)
-            let txTimeToSend = null;
-            if (rawTime) {
-                const timeFull = rawTime.length === 5 ? `${rawTime}:00` : rawTime;
-                const sample = transactions.find(t => t.tx_time);
-                const expectsFullTs = sample && (String(sample.tx_time).includes('T') || String(sample.tx_time).includes('-'));
-                txTimeToSend = expectsFullTs ? `${dateVal}T${timeFull}` : timeFull;
+        async function fetchCurrentBrokerCash(broker) {
+            const { data, error } = await supabaseClient
+                .from('portfolio_cash')
+                .select('cash_amount')
+                .eq('broker', broker)
+                .maybeSingle();
+            if (!error && data && hasNum(data.cash_amount)) {
+                const val = Number(data.cash_amount);
+                brokerCashMap[broker] = val;
+                return val;
+            }
+            if (!error && data === null) {
+                return 0;
+            }
+            return hasNum(brokerCashMap[broker]) ? Number(brokerCashMap[broker]) : 0;
+        }
+
+        async function saveBrokerCashToSupabase(broker, newAmount, brokerCur) {
+            const rounded = Number(Number(newAmount).toFixed(2));
+            const { error } = await supabaseClient
+                .from('portfolio_cash')
+                .upsert(
+                    {
+                        broker,
+                        cash_amount: rounded,
+                        currency: brokerCur || getBrokerCurrency(broker),
+                        updated_at: new Date().toISOString()
+                    },
+                    { onConflict: 'broker' }
+                );
+            if (error) return { ok: false, error };
+            brokerCashMap[broker] = rounded;
+            saveJsonLS(LS_CASH, brokerCashMap);
+            try { localStorage.setItem('portfolio_cash_migrated_v1', '1'); } catch { /* ignore */ }
+            return { ok: true, amount: rounded };
+        }
+
+        async function executeTradeWithCash(txData, depositInfo = null) {
+            const baseId = Date.now();
+            const depositAmt = depositInfo ? Number(Number(depositInfo.amount).toFixed(2)) : 0;
+            let depositSaved = false;
+
+            // 1) Si un approvisionnement a été renseigné, l'enregistrer d'abord dans l'historique
+            if (depositInfo && depositAmt > 0) {
+                const { error: errDep } = await supabaseClient.from('portfolio_transactions').insert({
+                    id: baseId,
+                    broker: txData.broker,
+                    date: depositInfo.date,
+                    tx_time: null,
+                    ticker: null,
+                    type: 'DEPOSIT',
+                    quantity: 0,
+                    price: depositAmt,
+                    fees: 0,
+                    currency: txData.brokerCur,
+                    gross_amount: null,
+                    withholding_tax: null,
+                    cash_amount: depositAmt,
+                    position_id: null,
+                    notes: `Approvisionnement avant achat${txData.ticker ? ' ' + txData.ticker : ''}`
+                });
+                if (errDep) {
+                    showError(`Erreur enregistrement de l'approvisionnement : ${errDep.message}`);
+                    alert(`Erreur enregistrement de l'approvisionnement : ${errDep.message}`);
+                    return false;
+                }
+                depositSaved = true;
             }
 
-            const grossAmount = (type === 'DIVIDEND' && hasNum(rawGross)) ? parseFloat(rawGross) : null;
-            const withholdingTax = (type === 'DIVIDEND' && hasNum(rawWht)) ? parseFloat(rawWht) : null;
-            const cashAmount = hasNum(rawCash)
-                ? parseFloat(rawCash)
-                : Number(getTxCashImpact({ type, quantity: qty, price, fees }).toFixed(2));
-            const positionId = rawPosId === '' ? null : (/^\d+$/.test(rawPosId) ? Number(rawPosId) : rawPosId);
-
-            if (ticker && !assets.some(a => (a.ticker || '').toUpperCase() === ticker)) {
+            // 2) Créer l'actif dans portfolio_assets si le ticker n'existe pas encore
+            if (txData.ticker && !assets.some(a => (a.ticker || '').toUpperCase() === txData.ticker)) {
                 const { error: errAsset } = await supabaseClient.from('portfolio_assets').insert({
-                    ticker,
-                    name: ticker,
+                    ticker: txData.ticker,
+                    name: txData.ticker,
                     type: 'ACTION',
-                    currency,
-                    current_price: Math.abs(price),
-                    zone: getZoneIdForTicker(ticker)
+                    currency: txData.currency,
+                    current_price: Math.abs(txData.price),
+                    zone: getZoneIdForTicker(txData.ticker)
                 });
                 if (errAsset) {
+                    if (depositSaved) {
+                        await saveBrokerCashToSupabase(txData.broker, txData.currentCash + depositAmt, txData.brokerCur);
+                        await loadData();
+                    }
                     showError(`Erreur création actif : ${errAsset.message}`);
-                    return;
+                    return false;
                 }
             }
 
+            // 3) Enregistrer l'opération principale (ACHAT / VENTE / autre)
             const { error: errTx } = await supabaseClient.from('portfolio_transactions').insert({
-                id: Date.now(),
-                broker: document.getElementById('txBroker').value,
-                date: dateVal,
-                tx_time: txTimeToSend,
-                ticker,
-                type,
-                quantity: qty,
-                price,
-                fees,
-                currency,
-                gross_amount: grossAmount,
-                withholding_tax: withholdingTax,
-                cash_amount: cashAmount,
-                position_id: positionId,
-                notes: document.getElementById('txNotes').value.trim() || null
+                id: baseId + 1,
+                broker: txData.broker,
+                date: txData.date,
+                tx_time: txData.txTimeToSend,
+                ticker: txData.ticker,
+                type: txData.type,
+                quantity: txData.qty,
+                price: txData.price,
+                fees: txData.fees,
+                currency: txData.currency,
+                gross_amount: txData.grossAmount,
+                withholding_tax: txData.withholdingTax,
+                cash_amount: txData.cashAmount,
+                position_id: txData.positionId,
+                notes: txData.notes
             });
             if (errTx) {
+                if (depositSaved) {
+                    await saveBrokerCashToSupabase(txData.broker, txData.currentCash + depositAmt, txData.brokerCur);
+                    await loadData();
+                }
                 showError(`Erreur enregistrement : ${errTx.message}`);
+                return false;
+            }
+
+            // 4) Mettre à jour automatiquement les liquidités pour un ACHAT ou une VENTE
+            if (txData.type === 'BUY' || txData.type === 'SELL') {
+                const newCash = Number((txData.currentCash + depositAmt + txData.cashImpactBrokerCur).toFixed(2));
+                const cashRes = await saveBrokerCashToSupabase(txData.broker, newCash, txData.brokerCur);
+                if (!cashRes.ok) {
+                    showError(`Opération enregistrée, mais erreur de mise à jour des liquidités (${txData.broker}) : ${cashRes.error.message}`);
+                    await loadData();
+                    return true;
+                }
+            }
+
+            hideError();
+            await loadData();
+            return true;
+        }
+
+        function updateInsProjectedInfo() {
+            if (!pendingBuyTx) return;
+            const infoEl = document.getElementById('insProjectedInfo');
+            const rawAmt = parseFloat(document.getElementById('insDepositAmount').value);
+            if (isNaN(rawAmt) || rawAmt <= 0) {
+                infoEl.textContent = '';
                 return;
             }
-            document.getElementById('modalTx').close();
-            await loadData();
+            const after = Number((pendingBuyTx.currentCash + rawAmt + pendingBuyTx.cashImpactBrokerCur).toFixed(2));
+            infoEl.innerHTML = `Solde estimé après dépôt et achat : <strong style="color:${after >= -0.009 ? 'var(--primary-color)' : 'var(--expense-color)'};">${fmtMoney(after, pendingBuyTx.brokerCur)}</strong>`;
+        }
+
+        function openInsufficientCashModal(txData) {
+            pendingBuyTx = txData;
+            const cur = txData.brokerCur;
+            const cost = Math.abs(txData.cashImpactBrokerCur);
+            const missing = Math.max(0.01, Number((cost - txData.currentCash).toFixed(2)));
+
+            document.getElementById('insCashSubtitle').textContent = displayBrokerName(txData.broker);
+            document.getElementById('insCashSummary').innerHTML =
+                `Solde actuel : <strong>${fmtMoney(txData.currentCash, cur)}</strong><br>` +
+                `Coût total de l'achat (${escapeHtml(txData.ticker || '—')}) : <strong>${fmtMoney(cost, cur)}</strong><br>` +
+                `Manquant : <strong class="pos-red">${fmtMoney(missing, cur)}</strong>`;
+
+            document.getElementById('insDepositAmountLabel').textContent = `Montant (${cur === 'USD' ? '$' : '€'})`;
+            document.getElementById('insDepositDate').value = txData.date;
+            document.getElementById('insDepositAmount').value = missing.toFixed(2);
+            updateInsProjectedInfo();
+
+            document.getElementById('insCashStepQuestion').style.display = 'block';
+            document.getElementById('formInsufficientDeposit').style.display = 'none';
+            document.getElementById('modalInsufficientCash').showModal();
+        }
+
+        document.getElementById('modalInsufficientCash').addEventListener('close', () => {
+            pendingBuyTx = null;
+        });
+        document.getElementById('btnInsCashYes').addEventListener('click', () => {
+            document.getElementById('insCashStepQuestion').style.display = 'none';
+            document.getElementById('formInsufficientDeposit').style.display = 'block';
+            updateInsProjectedInfo();
+        });
+        document.getElementById('btnInsCashBack').addEventListener('click', () => {
+            document.getElementById('formInsufficientDeposit').style.display = 'none';
+            document.getElementById('insCashStepQuestion').style.display = 'block';
+        });
+        document.getElementById('insDepositAmount').addEventListener('input', updateInsProjectedInfo);
+
+        document.getElementById('btnInsCashForce').addEventListener('click', async () => {
+            if (!pendingBuyTx) return;
+            const txData = pendingBuyTx;
+            const btn = document.getElementById('btnInsCashForce');
+            const oldTxt = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = 'Enregistrement...';
+            const ok = await executeTradeWithCash(txData, null);
+            btn.disabled = false;
+            btn.textContent = oldTxt;
+            if (ok) {
+                document.getElementById('modalInsufficientCash').close();
+                document.getElementById('modalTx').close();
+            }
+        });
+
+        document.getElementById('formInsufficientDeposit').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!pendingBuyTx) return;
+            const txData = pendingBuyTx;
+            const depositDate = document.getElementById('insDepositDate').value;
+            const depositAmount = parseFloat(document.getElementById('insDepositAmount').value);
+            if (!depositDate || isNaN(depositAmount) || depositAmount <= 0) {
+                alert('Veuillez saisir une date et un montant valides.');
+                return;
+            }
+
+            const projected = Number((txData.currentCash + depositAmount + txData.cashImpactBrokerCur).toFixed(2));
+            if (projected < -0.009) {
+                const keepGoing = confirm(
+                    `Après ce dépôt de ${fmtMoney(depositAmount, txData.brokerCur)}, le solde restera négatif (${fmtMoney(projected, txData.brokerCur)}). Continuer quand même ?`
+                );
+                if (!keepGoing) return;
+            }
+
+            const btn = document.getElementById('btnInsDepositSubmit');
+            const oldTxt = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = 'Enregistrement...';
+            const ok = await executeTradeWithCash(txData, { date: depositDate, amount: depositAmount });
+            btn.disabled = false;
+            btn.textContent = oldTxt;
+            if (ok) {
+                document.getElementById('modalInsufficientCash').close();
+                document.getElementById('modalTx').close();
+            }
+        });
+
+        document.getElementById('formTx').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            const oldLabel = submitBtn ? submitBtn.textContent : 'Enregistrer';
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Vérification...';
+            }
+
+            try {
+                const broker = document.getElementById('txBroker').value;
+                const brokerCur = getBrokerCurrency(broker);
+                const type = document.getElementById('txType').value;
+                const dateVal = document.getElementById('txDate').value;
+                const rawTime = document.getElementById('txTime').value.trim();
+                const rawTicker = document.getElementById('txTicker').value.trim().toUpperCase();
+                const ticker = rawTicker === '' ? null : rawTicker;
+                const currency = document.getElementById('txCurrency').value;
+                const price = parseFloat(document.getElementById('txPrice').value);
+                if (isNaN(price)) {
+                    alert('Prix / montant invalide.');
+                    return;
+                }
+                const qty = (type === 'BUY' || type === 'SELL') ? (parseFloat(document.getElementById('txQty').value) || 0) : 0;
+                const fees = (type === 'BUY' || type === 'SELL') ? (parseFloat(document.getElementById('txFees').value) || 0) : 0;
+
+                const rawGross = document.getElementById('txGross').value;
+                const rawWht = document.getElementById('txWht').value;
+                const rawCash = document.getElementById('txCashAmount').value;
+                const rawPosId = document.getElementById('txPositionId').value.trim();
+
+                // Adapte automatiquement tx_time au format déjà utilisé par Supabase (ISO ou HH:MM:SS)
+                let txTimeToSend = null;
+                if (rawTime) {
+                    const timeFull = rawTime.length === 5 ? `${rawTime}:00` : rawTime;
+                    const sample = transactions.find(t => t.tx_time);
+                    const expectsFullTs = sample && (String(sample.tx_time).includes('T') || String(sample.tx_time).includes('-'));
+                    txTimeToSend = expectsFullTs ? `${dateVal}T${timeFull}` : timeFull;
+                }
+
+                const grossAmount = (type === 'DIVIDEND' && hasNum(rawGross)) ? parseFloat(rawGross) : null;
+                const withholdingTax = (type === 'DIVIDEND' && hasNum(rawWht)) ? parseFloat(rawWht) : null;
+                const cashAmount = hasNum(rawCash)
+                    ? parseFloat(rawCash)
+                    : Number(getTxCashImpact({ type, quantity: qty, price, fees }).toFixed(2));
+                const positionId = rawPosId === '' ? null : (/^\d+$/.test(rawPosId) ? Number(rawPosId) : rawPosId);
+                const cashImpactBrokerCur = Number(convertCurrency(cashAmount, currency, brokerCur).toFixed(2));
+
+                let currentCash = 0;
+                if (type === 'BUY' || type === 'SELL') {
+                    currentCash = await fetchCurrentBrokerCash(broker);
+                }
+
+                const txData = {
+                    broker,
+                    brokerCur,
+                    type,
+                    date: dateVal,
+                    txTimeToSend,
+                    ticker,
+                    qty,
+                    price,
+                    fees,
+                    currency,
+                    grossAmount,
+                    withholdingTax,
+                    cashAmount,
+                    cashImpactBrokerCur,
+                    positionId,
+                    notes: document.getElementById('txNotes').value.trim() || null,
+                    currentCash
+                };
+
+                // Achat : vérifier si les liquidités suffisent
+                if (type === 'BUY' && (currentCash + cashImpactBrokerCur) < -0.009) {
+                    openInsufficientCashModal(txData);
+                    return;
+                }
+
+                if (submitBtn) submitBtn.textContent = 'Enregistrement...';
+                const ok = await executeTradeWithCash(txData, null);
+                if (ok) {
+                    document.getElementById('modalTx').close();
+                }
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = oldLabel;
+                }
+            }
         });
 
         // --- MISE À JOUR AUTOMATIQUE DES COURS (YAHOO FINANCE) ---
