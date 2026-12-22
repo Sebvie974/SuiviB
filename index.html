@@ -1448,7 +1448,7 @@
             <div class="dlg-head">
                 <div>
                     <h2 id="modalCashTitle">Liquidités</h2>
-                    <small style="color:var(--muted-color);">Sauvegardées dans votre navigateur</small>
+                    <small style="color:var(--muted-color);">Sauvegardées dans Supabase (synchronisées partout)</small>
                 </div>
                 <button type="button" class="dlg-close" data-close="modalCash" aria-label="Fermer">✕</button>
             </div>
@@ -1465,7 +1465,7 @@
 
             <div class="modal-actions">
                 <button type="button" class="btn-cancel" data-close="modalCash">Annuler</button>
-                <button type="submit" class="btn-submit">Enregistrer</button>
+                <button type="submit" class="btn-submit" id="btnSaveCash">Enregistrer</button>
             </div>
         </form>
     </dialog>
@@ -1763,15 +1763,66 @@
             const dot = document.getElementById('statusDot');
             const text = document.getElementById('statusText');
             try {
-                const [resAssets, resTx] = await Promise.all([
+                const [resAssets, resTx, resCash] = await Promise.all([
                     supabaseClient.from('portfolio_assets').select('*').order('ticker'),
-                    supabaseClient.from('portfolio_transactions').select('*').order('date', { ascending: false })
+                    supabaseClient.from('portfolio_transactions').select('*').order('date', { ascending: false }),
+                    supabaseClient.from('portfolio_cash').select('*')
                 ]);
                 if (resAssets.error) throw resAssets.error;
                 if (resTx.error) throw resTx.error;
+
                 assets = resAssets.data || [];
                 transactions = (resTx.data || []).sort(compareTxDesc);
-                hideError();
+
+                let cashErrorMsg = null;
+                if (resCash.error) {
+                    console.error('Erreur portfolio_cash:', resCash.error);
+                    cashErrorMsg = `Erreur chargement liquidités (Supabase) : ${resCash.error.message}`;
+                } else {
+                    const dbCashMap = {};
+                    const dbRows = resCash.data || [];
+                    dbRows.forEach(row => {
+                        if (row.broker && hasNum(row.cash_amount)) {
+                            dbCashMap[row.broker] = Number(row.cash_amount);
+                        }
+                    });
+
+                    // Migration automatique unique si la table Supabase est encore vide
+                    // mais que des soldes existent déjà dans ce navigateur
+                    const MIGRATION_FLAG = 'portfolio_cash_migrated_v1';
+                    const localCashBefore = brokerCashMap || {};
+                    const localKeys = Object.keys(localCashBefore).filter(k => hasNum(localCashBefore[k]));
+                    if (dbRows.length === 0 && localKeys.length > 0 && !localStorage.getItem(MIGRATION_FLAG)) {
+                        const rowsToMigrate = localKeys.map(broker => ({
+                            broker,
+                            cash_amount: Number(Number(localCashBefore[broker]).toFixed(2)),
+                            currency: getBrokerCurrency(broker),
+                            updated_at: new Date().toISOString()
+                        }));
+                        const { error: migErr } = await supabaseClient
+                            .from('portfolio_cash')
+                            .upsert(rowsToMigrate, { onConflict: 'broker' });
+                        if (!migErr) {
+                            rowsToMigrate.forEach(r => { dbCashMap[r.broker] = r.cash_amount; });
+                            try { localStorage.setItem(MIGRATION_FLAG, '1'); } catch { /* ignore */ }
+                        } else {
+                            console.error('Erreur migration liquidités:', migErr);
+                            cashErrorMsg = `Erreur migration liquidités vers Supabase : ${migErr.message}`;
+                        }
+                    } else if (dbRows.length > 0) {
+                        try { localStorage.setItem(MIGRATION_FLAG, '1'); } catch { /* ignore */ }
+                    }
+
+                    // Ne pas écraser l'affichage local si la migration a échoué
+                    if (!cashErrorMsg) {
+                        brokerCashMap = dbCashMap;
+                        saveJsonLS(LS_CASH, brokerCashMap);
+                    }
+                }
+
+                if (cashErrorMsg) showError(cashErrorMsg);
+                else hideError();
+
                 populateBrokerDropdowns();
                 renderDatalist();
                 renderAll();
@@ -3052,17 +3103,61 @@
             if (ok && currentDetailTicker) openPositionDetail(currentDetailTicker, currentDetailBroker);
         });
 
-        // Modale Liquidités
+        // Modale Liquidités (sauvegarde directe dans Supabase)
         document.getElementById('btnApplyCashEstimate').addEventListener('click', () => {
             if (currentCashEstimate !== null) {
                 document.getElementById('cashAmountInput').value = Math.max(0, currentCashEstimate).toFixed(2);
             }
         });
-        document.getElementById('formCash').addEventListener('submit', (e) => {
+        document.getElementById('formCash').addEventListener('submit', async (e) => {
             e.preventDefault();
             if (!currentCashBroker) return;
-            brokerCashMap[currentCashBroker] = parseFloat(document.getElementById('cashAmountInput').value) || 0;
+
+            const rawVal = document.getElementById('cashAmountInput').value;
+            const amount = parseFloat(String(rawVal).replace(',', '.'));
+            if (isNaN(amount)) {
+                alert('Montant invalide.');
+                return;
+            }
+
+            const btnSave = document.getElementById('btnSaveCash');
+            const oldLabel = btnSave ? btnSave.textContent : 'Enregistrer';
+            if (btnSave) {
+                btnSave.disabled = true;
+                btnSave.textContent = 'Sauvegarde...';
+            }
+
+            const cur = getBrokerCurrency(currentCashBroker);
+            const roundedAmount = Number(amount.toFixed(2));
+            const { error } = await supabaseClient
+                .from('portfolio_cash')
+                .upsert(
+                    {
+                        broker: currentCashBroker,
+                        cash_amount: roundedAmount,
+                        currency: cur,
+                        updated_at: new Date().toISOString()
+                    },
+                    { onConflict: 'broker' }
+                );
+
+            if (btnSave) {
+                btnSave.disabled = false;
+                btnSave.textContent = oldLabel;
+            }
+
+            if (error) {
+                console.error('Erreur sauvegarde liquidités:', error);
+                const msg = `Erreur sauvegarde liquidités (${currentCashBroker}) : ${error.message}`;
+                showError(msg);
+                alert(msg);
+                return;
+            }
+
+            brokerCashMap[currentCashBroker] = roundedAmount;
             saveJsonLS(LS_CASH, brokerCashMap);
+            try { localStorage.setItem('portfolio_cash_migrated_v1', '1'); } catch { /* ignore */ }
+            hideError();
             document.getElementById('modalCash').close();
             renderAll();
         });
@@ -3184,7 +3279,7 @@
             'ETZ': 'ETZ.PA',
             'SEL': 'SEL.PA',
             'STLAP': 'STLAP.PA',
-            'ALXP': 'ALXP.PA',
+            'ALLPL': 'ALLPL.PA',
             'ORA': 'ORA.PA',
             'AF': 'AF.PA',
             'STM': 'STM.PA',
@@ -3195,7 +3290,7 @@
             'PUST': 'PUST.PA',
             'WSRI': 'WSRI.PA',
             // ETF Xetra / Francfort (.DE) & Amsterdam (.AS) & Londres (.L)
-            'ISED': 'ISED.DE',
+            'ISED': 'ISED.AS',
             '36B3': '36B3.DE',
             'IS0E': 'IS0E.DE',
             'IWDA': 'IWDA.AS',
