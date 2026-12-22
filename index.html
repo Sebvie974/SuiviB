@@ -1,0 +1,3307 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mon Portefeuille Boursier</title>
+    <style>
+        /* Charte graphique fidèle à index-Copie.html & Screenshot_2026_12_22-2.png */
+        :root {
+            --primary-color: #2e7d32;
+            --primary-dark: #1b5e20;
+            --accent-color: #1976d2;
+            --bg-color: #f4f7f6;
+            --text-color: #333;
+            --muted-color: #5f6368;
+            --expense-color: #e53935;
+            --card-bg: #fff;
+            --border-color: #e0e4e8;
+            --border-light: #edf1f4;
+            --summary-open-bg: #f1f5f2;
+            --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06);
+            --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.16);
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 0;
+            line-height: 1.35;
+        }
+
+        .tabular { font-variant-numeric: tabular-nums; }
+
+        /* En-tête sticky vert */
+        .sticky-wrapper {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background-color: var(--bg-color);
+            padding-bottom: 6px;
+        }
+
+        header {
+            background-color: var(--primary-color);
+            color: #fff;
+            padding: 0.85rem 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+            max-width: 1060px;
+            margin: 0 auto;
+            border-bottom-left-radius: 10px;
+            border-bottom-right-radius: 10px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+        }
+
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .top-bar-left, .top-bar-right {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .top-bar select, .top-bar button, .top-bar input {
+            padding: 0.4rem 0.62rem;
+            border-radius: 6px;
+            border: none;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .top-bar select {
+            background: #fff;
+            color: var(--text-color);
+            cursor: pointer;
+        }
+
+        .rate-label {
+            font-size: 0.8rem;
+            background: rgba(255, 255, 255, 0.16);
+            padding: 0.25rem 0.55rem;
+            border-radius: 6px;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+
+        .rate-label input {
+            width: 60px;
+            padding: 0.22rem 0.32rem;
+            text-align: center;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .btn-secondary {
+            background-color: rgba(255, 255, 255, 0.2);
+            color: #fff;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+        .btn-secondary:hover { background-color: rgba(255, 255, 255, 0.32); }
+
+        .cloud-status {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.78rem;
+            background: rgba(0, 0, 0, 0.14);
+            padding: 0.3rem 0.6rem;
+            border-radius: 999px;
+        }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #cfd8dc; }
+        .status-dot.online { background: #a5d6a7; box-shadow: 0 0 6px #fff; }
+        .status-dot.error { background: #ef9a9a; }
+
+        /* 6 KPI (2 lignes de 3 sur ordinateur, 3 lignes de 2 sur mobile) */
+        .kpi-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 0.65rem;
+        }
+
+        .kpi-card {
+            background: rgba(0, 0, 0, 0.16);
+            padding: 0.62rem 0.7rem;
+            border-radius: 8px;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 2px;
+        }
+        .kpi-card.clickable {
+            cursor: pointer;
+            transition: background 0.15s, transform 0.1s;
+        }
+        .kpi-card.clickable:hover {
+            background: rgba(0, 0, 0, 0.26);
+            transform: translateY(-1px);
+        }
+
+        .kpi-label { font-size: 0.74rem; opacity: 0.88; }
+        .kpi-value { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .kpi-sub { font-size: 0.72rem; opacity: 0.86; font-variant-numeric: tabular-nums; }
+
+        /* Contenu principal */
+        main {
+            max-width: 1060px;
+            margin: 0 auto;
+            padding: 0.85rem 1rem 95px 1rem;
+        }
+
+        /* Bandeau d'erreur Supabase */
+        #errorBanner {
+            display: none;
+            background: #ffebee;
+            color: #b71c1c;
+            border: 1px solid #ef9a9a;
+            border-radius: 8px;
+            padding: 0.65rem 0.9rem;
+            margin-bottom: 0.85rem;
+            font-size: 0.86rem;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+        }
+        #errorBanner.visible { display: flex; }
+        .btn-retry {
+            background: #b71c1c;
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            padding: 0.35rem 0.75rem;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        /* Onglets principaux */
+        .tabs {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 0.9rem;
+        }
+        .tab-btn {
+            flex: 1;
+            padding: 0.7rem;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            background: #e9eeec;
+            color: var(--text-color);
+            font-weight: 700;
+            font-size: 0.92rem;
+            cursor: pointer;
+            transition: 0.18s;
+        }
+        .tab-btn:hover { background: #dfe7e3; }
+        .tab-btn.active {
+            background: var(--primary-color);
+            color: #fff;
+            border-color: var(--primary-color);
+        }
+
+        /* Barre de contrôles de la vue Positions */
+        .controls-top {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.65rem;
+            margin-bottom: 0.65rem;
+        }
+
+        .segmented-control {
+            display: inline-flex;
+            flex-wrap: wrap;
+            background: #e4eae6;
+            padding: 3px;
+            border-radius: 10px;
+            gap: 2px;
+        }
+        .seg-btn {
+            border: none;
+            background: transparent;
+            color: #37474f;
+            padding: 0.44rem 0.85rem;
+            border-radius: 8px;
+            font-size: 0.83rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+            white-space: nowrap;
+        }
+        .seg-btn:hover { color: var(--primary-color); }
+        .seg-btn.active {
+            background: #fff;
+            color: var(--primary-color);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+        }
+
+        .btn-events {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            background: #fff;
+            color: var(--accent-color);
+            border: 1.5px solid var(--accent-color);
+            border-radius: 8px;
+            padding: 0.44rem 0.85rem;
+            font-size: 0.84rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .btn-events:hover {
+            background: var(--accent-color);
+            color: #fff;
+        }
+        .events-count {
+            background: #e3f2fd;
+            color: var(--accent-color);
+            padding: 1px 7px;
+            border-radius: 999px;
+            font-size: 0.74rem;
+            font-weight: 700;
+        }
+        .btn-events:hover .events-count {
+            background: rgba(255, 255, 255, 0.25);
+            color: #fff;
+        }
+
+        .controls-tools {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            margin-bottom: 0.75rem;
+        }
+        .tools-left, .tools-right {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.4rem;
+        }
+        .tool-input, .tool-select {
+            padding: 0.4rem 0.62rem;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-size: 0.83rem;
+            background: #fff;
+            color: var(--text-color);
+        }
+        .tool-input { min-width: 195px; }
+        .tool-btn {
+            padding: 0.4rem 0.68rem;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            background: #fff;
+            color: var(--text-color);
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .tool-btn:hover { background: #e8f5e9; border-color: var(--primary-color); color: var(--primary-color); }
+        .tool-btn.active { background: #e8f5e9; border-color: var(--primary-color); color: var(--primary-color); }
+
+        /* Barre de répartition géographique */
+        .geo-summary-card {
+            background: #fff;
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 0.85rem 1rem;
+            margin-bottom: 0.8rem;
+            box-shadow: var(--shadow-sm);
+        }
+        .geo-bar {
+            display: flex;
+            width: 100%;
+            height: 14px;
+            border-radius: 999px;
+            overflow: hidden;
+            background: #eceff1;
+            margin-bottom: 0.65rem;
+        }
+        .geo-bar-seg {
+            height: 100%;
+            transition: width 0.25s ease;
+        }
+        .geo-legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.55rem 1.1rem;
+            font-size: 0.78rem;
+        }
+        .geo-legend-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            color: var(--text-color);
+        }
+        .geo-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        /* En-tête de colonnes Google Finance */
+        .gf-col-header {
+            display: grid;
+            grid-template-columns: minmax(195px, 2.2fr) 0.85fr 0.65fr 0.85fr 1.1fr 0.95fr 66px;
+            padding: 0.45rem 0.95rem;
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: var(--muted-color);
+            border-bottom: 1px solid var(--border-color);
+            margin-bottom: 0.55rem;
+            gap: 0.4rem;
+            align-items: center;
+        }
+        .right { text-align: right; }
+
+        /* Cartes Accordéon Groupe (Courtier / Zone) — Style Screenshot_2026_12_22-2.png */
+        .group-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.65rem;
+        }
+
+        .group-card {
+            background: #fff;
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            box-shadow: var(--shadow-sm);
+            overflow: hidden;
+        }
+
+        .group-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            padding: 0.82rem 1rem;
+            cursor: pointer;
+            transition: background 0.15s;
+            user-select: none;
+        }
+        .group-header:hover { background: #f8faf9; }
+        .group-card.open .group-header {
+            border-bottom: 1px solid var(--border-color);
+            background: #fafcfb;
+        }
+
+        .group-left {
+            display: flex;
+            align-items: center;
+            gap: 0.7rem;
+            min-width: 0;
+        }
+        .group-chevron {
+            width: 18px;
+            height: 18px;
+            color: #5f6368;
+            flex-shrink: 0;
+            transition: transform 0.2s ease;
+        }
+        .group-card.open .group-chevron {
+            transform: rotate(180deg);
+            color: var(--primary-color);
+        }
+
+        .group-title-line {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+        }
+        .group-name {
+            font-size: 1rem;
+            font-weight: 700;
+            color: #202124;
+        }
+        .group-sub {
+            font-size: 0.76rem;
+            color: var(--muted-color);
+            margin-top: 2px;
+        }
+
+        .cur-badge {
+            display: inline-block;
+            background: #e8f0fe;
+            color: #1967d2;
+            font-size: 0.68rem;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 5px;
+            letter-spacing: 0.02em;
+        }
+        .pct-badge {
+            display: inline-block;
+            background: #f1f3f4;
+            color: #3c4043;
+            font-size: 0.71rem;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 999px;
+        }
+
+        .group-right {
+            display: flex;
+            align-items: center;
+            gap: 1.15rem;
+            flex-shrink: 0;
+        }
+
+        /* Pill Liquidités exacte Screenshot_2026_12_22-2.png */
+        .cash-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            border: 1px solid #d5dbe0;
+            border-radius: 8px;
+            padding: 5px 11px;
+            background: #fff;
+            color: #202124;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: border-color 0.15s, background 0.15s;
+            white-space: nowrap;
+        }
+        .cash-pill:hover {
+            border-color: var(--accent-color);
+            background: #f4f8fe;
+            color: var(--accent-color);
+        }
+
+        .group-totals {
+            text-align: right;
+            min-width: 105px;
+            font-variant-numeric: tabular-nums;
+        }
+        .group-val {
+            font-size: 0.98rem;
+            font-weight: 700;
+            color: #202124;
+        }
+        .group-gain {
+            font-size: 0.78rem;
+            font-weight: 600;
+            margin-top: 1px;
+        }
+
+        .group-body {
+            display: none;
+            padding: 0.5rem 0.65rem 0.65rem 0.65rem;
+            background: #f7f9f8;
+        }
+        .group-card.open .group-body { display: block; }
+
+        .ticker-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.45rem;
+        }
+
+        /* Carte Accordéon Ticker — Style Screenshot_2026_12_22-1.png */
+        .ticker-accordion {
+            background: #fff;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+        }
+
+        .ticker-summary {
+            display: grid;
+            grid-template-columns: minmax(195px, 2.2fr) 0.85fr 0.65fr 0.85fr 1.1fr 0.95fr 66px;
+            padding: 0.72rem 0.85rem;
+            align-items: center;
+            gap: 0.4rem;
+            cursor: pointer;
+            transition: background 0.15s;
+            font-variant-numeric: tabular-nums;
+        }
+        .ticker-summary:hover { background: #f8faf9; }
+        .ticker-accordion.open .ticker-summary {
+            background: var(--summary-open-bg);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .sym-cell { min-width: 0; }
+        .sym-top { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem; }
+        .sym-code { font-size: 0.95rem; font-weight: 700; color: #202124; }
+        .sym-name {
+            font-size: 0.75rem;
+            color: var(--muted-color);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-top: 2px;
+        }
+        .sub-line {
+            display: block;
+            font-size: 0.71rem;
+            color: var(--muted-color);
+            font-weight: 400;
+            margin-top: 1px;
+        }
+
+        .tag-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            padding: 1px 6px;
+            border-radius: 999px;
+            font-size: 0.66rem;
+            font-weight: 700;
+            background: #e8f5e9;
+            color: var(--primary-color);
+            border: 1px solid #c8e6c9;
+        }
+        .tag-broker { background: #eef2f5; color: #455a64; border-color: #cfd8dc; }
+        .tag-zone {
+            background: #f5f7fa;
+            color: #37474f;
+            border: 1px solid #dce3e8;
+            cursor: pointer;
+        }
+        .tag-zone:hover { border-color: var(--accent-color); color: var(--accent-color); background: #eef5fc; }
+        .tag-fifo { background: #fff8e1; color: #8d6e63; border-color: #ffe082; }
+
+        .price-editable {
+            cursor: pointer;
+            text-decoration: underline dotted;
+            color: var(--accent-color);
+            font-weight: 600;
+        }
+
+        .summary-actions {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 2px;
+        }
+        .icon-btn {
+            border: none;
+            background: transparent;
+            color: #555;
+            cursor: pointer;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            font-size: 1.05rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .icon-btn:hover { background: rgba(0, 0, 0, 0.08); }
+        .ticker-chevron {
+            width: 16px;
+            height: 16px;
+            color: #5f6368;
+            transition: transform 0.2s ease;
+            flex-shrink: 0;
+        }
+        .ticker-accordion.open .ticker-chevron {
+            transform: rotate(180deg);
+            color: var(--primary-color);
+        }
+
+        /* Sous-tableau des lots FIFO */
+        .ticker-lots { display: none; background: #fff; }
+        .ticker-accordion.open .ticker-lots { display: block; }
+
+        .lots-header {
+            display: grid;
+            grid-template-columns: minmax(145px, 1.7fr) 0.9fr 0.65fr 0.9fr 1.1fr 0.95fr 40px;
+            padding: 0.42rem 0.85rem 0.42rem 1.15rem;
+            background: #fafafa;
+            border-bottom: 1px solid #eaeaea;
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: #666;
+            gap: 0.35rem;
+            align-items: center;
+        }
+        .lot-row {
+            display: grid;
+            grid-template-columns: minmax(145px, 1.7fr) 0.9fr 0.65fr 0.9fr 1.1fr 0.95fr 40px;
+            padding: 0.56rem 0.85rem 0.56rem 1.15rem;
+            border-bottom: 1px solid #f0f0f0;
+            font-size: 0.83rem;
+            align-items: center;
+            gap: 0.35rem;
+            font-variant-numeric: tabular-nums;
+            border-left: 3px solid var(--primary-color);
+        }
+        .lot-row:hover { background: #fbfdfb; }
+        .lot-meta { font-size: 0.71rem; color: var(--muted-color); margin-top: 2px; }
+
+        .lot-del-btn {
+            border: none;
+            background: none;
+            cursor: pointer;
+            font-size: 0.95rem;
+            padding: 4px;
+            border-radius: 4px;
+        }
+        .lot-del-btn:hover { background: #ffebee; }
+
+        .lots-footer {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            padding: 0.5rem 0.85rem 0.5rem 1.15rem;
+            background: #f9fbf9;
+            font-size: 0.76rem;
+            color: #555;
+        }
+        .lots-footer-left, .lots-footer-right {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.45rem;
+        }
+
+        .btn-mini {
+            border: 1px solid #c8d6cc;
+            background: #fff;
+            color: var(--primary-color);
+            border-radius: 5px;
+            padding: 0.28rem 0.6rem;
+            font-size: 0.75rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .btn-mini:hover { background: var(--primary-color); color: #fff; border-color: var(--primary-color); }
+        .btn-mini-blue {
+            border: 1px solid #bbdefb;
+            background: #f4f9fe;
+            color: var(--accent-color);
+            border-radius: 5px;
+            padding: 0.28rem 0.6rem;
+            font-size: 0.75rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .btn-mini-blue:hover { background: var(--accent-color); color: #fff; border-color: var(--accent-color); }
+
+        /* Onglet Historique complet */
+        .tx-header {
+            display: grid;
+            grid-template-columns: 0.9fr 1fr 0.9fr 0.85fr 0.65fr 1fr 1.2fr 42px;
+            padding: 0.5rem 0.9rem;
+            font-weight: 700;
+            font-size: 0.78rem;
+            color: var(--muted-color);
+            border-bottom: 2px solid #ddd;
+            gap: 0.35rem;
+            margin-bottom: 0.45rem;
+        }
+        .tx-row {
+            display: grid;
+            grid-template-columns: 0.9fr 1fr 0.9fr 0.85fr 0.65fr 1fr 1.2fr 42px;
+            background: #fff;
+            border: 1px solid var(--border-color);
+            padding: 0.68rem 0.9rem;
+            border-radius: 8px;
+            align-items: center;
+            box-shadow: var(--shadow-sm);
+            gap: 0.35rem;
+            font-size: 0.84rem;
+            font-variant-numeric: tabular-nums;
+            margin-bottom: 0.4rem;
+        }
+
+        .empty-state {
+            background: #fff;
+            border: 1px dashed #cfd8dc;
+            border-radius: 8px;
+            padding: 1.6rem 1rem;
+            text-align: center;
+            color: var(--muted-color);
+            font-size: 0.88rem;
+        }
+
+        .pos-green { color: var(--primary-color); font-weight: 700; }
+        .pos-red { color: var(--expense-color); font-weight: 700; }
+
+        /* Badges de type d'opération */
+        .badge {
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.68rem;
+            font-weight: 700;
+            color: #fff;
+            display: inline-block;
+            white-space: nowrap;
+        }
+        .badge-buy { background: #1976d2; }
+        .badge-sell { background: #e53935; }
+        .badge-div { background: #2e7d32; }
+        .badge-wht { background: #6d4c41; }
+        .badge-dep { background: #00897b; }
+        .badge-wit { background: #ef6c00; }
+        .badge-interest { background: #0288d1; }
+        .badge-tax { background: #8e24aa; }
+        .badge-fee { background: #546e7a; }
+        .tag-pid { background: #e8eaf6; color: #3949ab; border-color: #c5cae9; }
+
+        .kpi-sub { display: block; font-size: 0.7rem; opacity: 0.85; margin-top: 2px; font-weight: normal; }
+        .zone-pill {
+            display: inline-block; margin-top: 3px; padding: 1px 6px; border-radius: 10px;
+            font-size: 0.68rem; background: #e8f5e9; color: #2e7d32; cursor: pointer;
+            border: 1px solid #c8e6c9;
+        }
+        .zone-pill.empty { background: #f5f5f5; color: #757575; border-color: #e0e0e0; }
+        .filter-bar { display: flex; justify-content: flex-end; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; flex-wrap: wrap; }
+        .filter-bar select { padding: 0.35rem 0.6rem; border-radius: 4px; border: 1px solid #ccc; font-size: 0.85rem; background: #fff; }
+        .tx-note { color: #666; font-size: 0.72rem; display: block; margin-top: 2px; }
+
+        .note-trunc {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            color: var(--muted-color);
+            font-size: 0.78rem;
+        }
+
+        .floating-btn {
+            position: fixed;
+            bottom: 1.6rem;
+            right: 1.6rem;
+            background-color: var(--primary-color);
+            color: #fff;
+            border: none;
+            border-radius: 50%;
+            width: 58px;
+            height: 58px;
+            font-size: 2rem;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.28);
+            z-index: 90;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .floating-btn:hover { background-color: var(--primary-dark); }
+
+        /* Modales natives <dialog> */
+        dialog {
+            border: none;
+            border-radius: 10px;
+            box-shadow: var(--shadow-md);
+            padding: 0;
+            width: 94%;
+            max-width: 440px;
+            color: var(--text-color);
+        }
+        dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+
+        .dlg-inner { padding: 1.25rem 1.35rem; }
+        .dlg-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 0.75rem;
+            margin-bottom: 0.9rem;
+        }
+        .dlg-head h2 { margin: 0; font-size: 1.12rem; }
+        .dlg-close {
+            border: none;
+            background: none;
+            font-size: 1.25rem;
+            cursor: pointer;
+            padding: 2px 6px;
+            border-radius: 6px;
+        }
+        .dlg-close:hover { background: #f1f3f4; }
+
+        .form-group { margin-bottom: 0.75rem; display: flex; flex-direction: column; gap: 0.25rem; }
+        .form-group label { font-size: 0.82rem; font-weight: 700; color: #37474f; }
+        .form-group input, .form-group select {
+            padding: 0.48rem 0.6rem;
+            border: 1px solid #cfd8dc;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            font-family: inherit;
+        }
+        .form-row { display: flex; gap: 0.6rem; }
+        .form-row .form-group { flex: 1; }
+
+        .modal-actions {
+            display: flex;
+            justify-content: space-between;
+            gap: 0.5rem;
+            margin-top: 1rem;
+        }
+        .btn-cancel, .btn-submit {
+            flex: 1;
+            padding: 0.58rem 0.9rem;
+            border: none;
+            border-radius: 6px;
+            font-weight: 700;
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+        .btn-cancel { background: #e0e0e0; color: #333; }
+        .btn-submit { background: var(--primary-color); color: #fff; }
+        .btn-submit:hover { background: var(--primary-dark); }
+
+        /* Modale Ventes / Dividendes */
+        #modalEvents { max-width: 840px; width: 95%; }
+        .events-kpi-row {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.55rem;
+            margin-bottom: 0.85rem;
+        }
+        .events-kpi {
+            background: #f4f7f6;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 0.55rem 0.65rem;
+            text-align: center;
+        }
+        .events-kpi .l { display: block; font-size: 0.72rem; color: var(--muted-color); }
+        .events-kpi .v { display: block; font-size: 1.02rem; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+        .events-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.35rem;
+            margin-bottom: 0.6rem;
+        }
+        .pill-btn {
+            border: 1px solid var(--border-color);
+            background: #f8faf9;
+            color: #37474f;
+            padding: 0.3rem 0.68rem;
+            border-radius: 999px;
+            font-size: 0.76rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .pill-btn:hover { border-color: var(--accent-color); color: var(--accent-color); }
+        .pill-btn.active {
+            background: var(--accent-color);
+            color: #fff;
+            border-color: var(--accent-color);
+        }
+
+        .events-filters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+            margin-bottom: 0.7rem;
+        }
+        .events-filters select, .events-filters input {
+            padding: 0.38rem 0.55rem;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            font-size: 0.82rem;
+            background: #fff;
+        }
+        .events-filters input { flex: 1; min-width: 150px; }
+
+        .events-table-wrap {
+            max-height: 48vh;
+            overflow-y: auto;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+        }
+        .ev-head {
+            display: grid;
+            grid-template-columns: 0.82fr 0.9fr 0.62fr 0.78fr 0.48fr 0.85fr 0.95fr 0.9fr 34px;
+            padding: 0.48rem 0.65rem;
+            background: #f4f7f6;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: var(--muted-color);
+            gap: 0.3rem;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+        }
+        .ev-row {
+            display: grid;
+            grid-template-columns: 0.82fr 0.9fr 0.62fr 0.78fr 0.48fr 0.85fr 0.95fr 0.9fr 34px;
+            padding: 0.52rem 0.65rem;
+            border-bottom: 1px solid #f0f0f0;
+            font-size: 0.8rem;
+            align-items: center;
+            gap: 0.3rem;
+            font-variant-numeric: tabular-nums;
+        }
+        .ev-row:last-child { border-bottom: none; }
+        .ev-row:hover { background: #fafcfb; }
+
+        .estimate-box {
+            background: #eef5fc;
+            border: 1px solid #bbdefb;
+            border-radius: 8px;
+            padding: 0.65rem 0.8rem;
+            margin-bottom: 0.8rem;
+            font-size: 0.82rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+        }
+
+        /* Détail position */
+        #modalPositionDetail { max-width: 580px; width: 95%; }
+        .detail-kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.5rem;
+            margin-bottom: 0.8rem;
+        }
+        .detail-kpi {
+            background: #f4f7f6;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 0.55rem 0.5rem;
+            text-align: center;
+        }
+        .detail-kpi .l { display: block; font-size: 0.7rem; color: var(--muted-color); }
+        .detail-kpi .v { display: block; font-size: 0.98rem; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+        /* Responsive Mobile */
+        @media (max-width: 768px) {
+            .kpi-row { grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+            .kpi-value { font-size: 1.02rem; }
+            .gf-col-header, .lots-header, .tx-header, .ev-head { display: none; }
+            .tool-input { min-width: 0; width: 100%; }
+            .tools-left, .tools-right { width: 100%; }
+            .controls-top { flex-direction: column; align-items: stretch; }
+            .segmented-control { justify-content: space-between; }
+            .seg-btn { flex: 1; text-align: center; padding: 0.42rem 0.35rem; font-size: 0.76rem; }
+
+            .group-header {
+                flex-wrap: wrap;
+                padding: 0.75rem 0.85rem;
+                gap: 0.55rem;
+            }
+            .group-right {
+                width: 100%;
+                justify-content: space-between;
+                padding-left: 26px;
+            }
+
+            .ticker-summary {
+                grid-template-columns: 1fr auto;
+                grid-template-areas:
+                    "sym act"
+                    "val gain"
+                    "cours pru";
+                gap: 0.38rem 0.6rem;
+                padding: 0.72rem;
+            }
+            .t-sym { grid-area: sym; }
+            .t-act { grid-area: act; align-self: start; }
+            .t-val { grid-area: val; text-align: left; }
+            .t-gain { grid-area: gain; text-align: right; }
+            .t-cours { grid-area: cours; text-align: left; }
+            .t-qty { display: none; }
+            .t-pru { grid-area: pru; text-align: right; }
+
+            .lot-row {
+                grid-template-columns: 1fr 1fr auto;
+                grid-template-areas:
+                    "date date act"
+                    "buy qty val"
+                    "inv gain gain";
+                gap: 0.32rem 0.45rem;
+                padding: 0.58rem 0.72rem 0.58rem 0.8rem;
+            }
+            .l-date { grid-area: date; }
+            .l-act { grid-area: act; justify-self: end; align-self: start; }
+            .l-buy { grid-area: buy; text-align: left; }
+            .l-qty { grid-area: qty; text-align: left; }
+            .l-val { grid-area: val; text-align: right; }
+            .l-inv { grid-area: inv; text-align: left; }
+            .l-gain { grid-area: gain; text-align: right; }
+
+            .tx-row {
+                grid-template-columns: 1fr 1fr auto;
+                gap: 0.3rem 0.45rem;
+                padding: 0.68rem 0.75rem;
+            }
+
+            .events-kpi-row, .detail-kpi-grid { grid-template-columns: 1fr 1fr; }
+            .ev-row {
+                grid-template-columns: 1fr auto;
+                gap: 0.25rem 0.5rem;
+                padding: 0.55rem 0.7rem;
+            }
+            .ev-note { grid-column: 1 / -1; }
+
+            .mobile-lbl::before {
+                content: attr(data-lbl) " ";
+                font-size: 0.68rem;
+                color: #78909c;
+                font-weight: 500;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- En-tête sticky vert -->
+    <div class="sticky-wrapper">
+        <header>
+            <div class="top-bar">
+                <div class="top-bar-left">
+                    <select id="brokerFilter" aria-label="Filtrer par courtier">
+                        <option value="ALL">🌐 Tous les courtiers</option>
+                    </select>
+                    <label class="rate-label" for="eurUsdRate">
+                        <span>1 USD =</span>
+                        <input type="number" id="eurUsdRate" step="0.01" min="0.01" value="0.92">
+                        <span>€</span>
+                    </label>
+                </div>
+                <div class="top-bar-right">
+                    <button type="button" id="btnFetchPrices" class="btn-secondary" title="Récupérer les derniers cours en direct (Yahoo Finance) et le taux USD/EUR">📡 Maj cours</button>
+                    <button type="button" id="btnRefresh" class="btn-secondary">🔄 Actu</button>
+                    <div class="cloud-status">
+                        <div id="statusDot" class="status-dot"></div>
+                        <span id="statusText">Connexion...</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="kpi-row">
+                <div class="kpi-card">
+                    <span class="kpi-label" id="kpiValueLabel">Valorisation (€)</span>
+                    <span class="kpi-value" id="kpiValue">0,00 €</span>
+                    <span class="kpi-sub" id="kpiValueSub" style="display:none;"></span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label" id="kpiInvestedLabel">Investi (€)</span>
+                    <span class="kpi-value" id="kpiInvested">0,00 €</span>
+                    <span class="kpi-sub" id="kpiInvestedSub" style="display:none;"></span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">Plus-value latente</span>
+                    <span class="kpi-value" id="kpiGain">0,00 €</span>
+                    <span class="kpi-sub" id="kpiGainPct">(0,00%)</span>
+                </div>
+                <div class="kpi-card clickable" id="kpiDivsCard" title="Cliquer pour voir le détail des dividendes">
+                    <span class="kpi-label">Dividendes nets</span>
+                    <span class="kpi-value" id="kpiDivs">0,00 €</span>
+                    <span class="kpi-sub" id="kpiDivsSub">Brut 0,00 € · WHT 0,00 €</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">Liquidités exactes</span>
+                    <span class="kpi-value" id="kpiCash">—</span>
+                    <span class="kpi-sub" id="kpiCashSub"></span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">P/L réalisé</span>
+                    <span class="kpi-value" id="kpiRealized">0,00 €</span>
+                    <span class="kpi-sub" id="kpiExtraCashSub">Intérêts · Frais</span>
+                </div>
+            </div>
+        </header>
+    </div>
+
+    <main>
+        <!-- Bandeau d'erreur Supabase -->
+        <div id="errorBanner" role="alert">
+            <span id="errorBannerText"></span>
+            <button type="button" class="btn-retry" id="btnRetryLoad">Réessayer</button>
+        </div>
+
+        <!-- Onglets principaux -->
+        <div class="tabs">
+            <button type="button" class="tab-btn active" data-tab="positions">📊 Positions actuelles</button>
+            <button type="button" class="tab-btn" data-tab="history">📜 Historique complet</button>
+        </div>
+
+        <!-- ONGLET 1 : POSITIONS ACTUELLES -->
+        <section id="tabPositions">
+            <div class="controls-top">
+                <div class="segmented-control" role="tablist" aria-label="Mode d'affichage">
+                    <button type="button" class="seg-btn active" data-view="broker">🏦 Par courtier</button>
+                    <button type="button" class="seg-btn" data-view="geo">🌍 Par zone géographique</button>
+                    <button type="button" class="seg-btn" data-view="ticker">📋 Par ticker</button>
+                </div>
+                <button type="button" id="btnOpenEvents" class="btn-events">
+                    <span>Voir Ventes / Dividendes</span>
+                    <span class="events-count" id="eventsCountBadge">0</span>
+                </button>
+            </div>
+
+            <div class="controls-tools">
+                <div class="tools-left">
+                    <input type="text" id="searchPositions" class="tool-input" placeholder="Rechercher ticker ou nom...">
+                    <select id="sortPositions" class="tool-select" aria-label="Trier les positions">
+                        <option value="ticker:asc">Symboles ↑</option>
+                        <option value="value:desc">Valeur (€) ↓</option>
+                        <option value="gainEur:desc">Gain (€) ↓</option>
+                        <option value="gainPct:desc">Gain (%) ↓</option>
+                    </select>
+                </div>
+                <div class="tools-right">
+                    <button type="button" id="btnExpandAll" class="tool-btn">▾ Tout déplier</button>
+                    <button type="button" id="btnCollapseAll" class="tool-btn">▴ Tout replier</button>
+                    <button type="button" id="btnToggleCash" class="tool-btn active" title="Afficher/masquer les badges liquidités">€ Liquidités</button>
+                    <button type="button" id="btnResetFilters" class="tool-btn" title="Réinitialiser filtres et tri">↺</button>
+                </div>
+            </div>
+
+            <div id="geoSummaryContainer" style="display:none;"></div>
+
+            <div class="gf-col-header">
+                <div>Symboles ↑</div>
+                <div class="right">Cours</div>
+                <div class="right">Quantité</div>
+                <div class="right">PRU</div>
+                <div class="right">Gain/Perte au total</div>
+                <div class="right">Valeur</div>
+                <div class="right">⋮</div>
+            </div>
+
+            <div id="positionsContainer" class="group-list"></div>
+        </section>
+
+        <!-- ONGLET 2 : HISTORIQUE COMPLET -->
+        <section id="tabHistory" style="display:none;">
+            <div class="controls-tools">
+                <div class="tools-left">
+                    <input type="text" id="searchHistory" class="tool-input" placeholder="Rechercher date, ticker, notes...">
+                    <select id="historyTypeFilter" class="tool-select" aria-label="Filtrer par type">
+                        <option value="ALL">Tous les types</option>
+                        <option value="BUY">BUY (Achats)</option>
+                        <option value="SELL">SELL (Ventes)</option>
+                        <option value="DIVIDEND">DIVIDEND (Dividendes)</option>
+                        <option value="DEPOSIT">DEPOSIT (Dépôts)</option>
+                        <option value="WITHDRAW">WITHDRAW (Retraits)</option>
+                        <option value="INTEREST">INTEREST (Intérêts)</option>
+                        <option value="TAX">TAX (Taxes / TTF)</option>
+                        <option value="FEE">FEE (Frais / SEC)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="tx-header">
+                <div>Date</div>
+                <div>Courtier</div>
+                <div>Actif</div>
+                <div>Type</div>
+                <div class="right">Qté</div>
+                <div class="right">Prix / Montant</div>
+                <div>Notes</div>
+                <div class="right"></div>
+            </div>
+            <div id="historyList"></div>
+        </section>
+
+        <button type="button" id="btnOpenModal" class="floating-btn" title="Ajouter une opération">+</button>
+    </main>
+
+    <!-- MODALE : VENTES / DIVIDENDES -->
+    <dialog id="modalEvents">
+        <div class="dlg-inner">
+            <div class="dlg-head">
+                <div>
+                    <h2>Ventes, Dividendes &amp; Flux espèces</h2>
+                    <small style="color:var(--muted-color);">Plus-value réalisée calculée chronologiquement en FIFO exact</small>
+                </div>
+                <button type="button" class="dlg-close" data-close="modalEvents" aria-label="Fermer">✕</button>
+            </div>
+
+            <div class="events-kpi-row">
+                <div class="events-kpi">
+                    <span class="l">Dividendes nets (€)</span>
+                    <span class="v" id="evKpiDivs">0,00 €</span>
+                </div>
+                <div class="events-kpi">
+                    <span class="l">Plus-value réalisée (€)</span>
+                    <span class="v" id="evKpiRealized">0,00 €</span>
+                </div>
+                <div class="events-kpi">
+                    <span class="l">Nb Ventes</span>
+                    <span class="v" id="evKpiSellsCount">0</span>
+                </div>
+                <div class="events-kpi">
+                    <span class="l">Autres flux (€)</span>
+                    <span class="v" id="evKpiOther">0,00 €</span>
+                </div>
+            </div>
+
+            <div class="events-pills" id="eventsTypePills">
+                <button type="button" class="pill-btn active" data-evtype="SELL_DIV">Tous (Ventes &amp; Div.)</button>
+                <button type="button" class="pill-btn" data-evtype="SELL">Ventes</button>
+                <button type="button" class="pill-btn" data-evtype="DIVIDEND">Dividendes</button>
+                <button type="button" class="pill-btn" data-evtype="CASH">Flux espèces (Dépôts / Intérêts / Taxes / Frais)</button>
+                <button type="button" class="pill-btn" data-evtype="ALL">Tout</button>
+            </div>
+
+            <div class="events-filters">
+                <select id="evBrokerFilter" aria-label="Filtrer par courtier">
+                    <option value="ALL">Tous courtiers</option>
+                </select>
+                <select id="evTickerFilter" aria-label="Filtrer par ticker">
+                    <option value="ALL">Tous tickers</option>
+                </select>
+                <input type="text" id="evSearchInput" placeholder="Rechercher notes, date, ticker...">
+            </div>
+
+            <div class="events-table-wrap">
+                <div class="ev-head">
+                    <div>Date</div>
+                    <div>Courtier</div>
+                    <div>Actif</div>
+                    <div>Type</div>
+                    <div class="right">Qté</div>
+                    <div class="right">Prix / Montant</div>
+                    <div class="right">Résultat / Net</div>
+                    <div>Notes</div>
+                    <div></div>
+                </div>
+                <div id="eventsList"></div>
+            </div>
+
+            <div class="modal-actions" style="justify-content:flex-end;">
+                <button type="button" class="btn-cancel" data-close="modalEvents" style="flex:none;">Fermer</button>
+            </div>
+        </div>
+    </dialog>
+
+    <!-- MODALE : AJOUT OPÉRATION -->
+    <dialog id="modalTx">
+        <form id="formTx" method="dialog" class="dlg-inner">
+            <div class="dlg-head">
+                <h2>Nouvelle opération</h2>
+                <button type="button" class="dlg-close" data-close="modalTx" aria-label="Fermer">✕</button>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="txBroker">Courtier</label>
+                    <select id="txBroker" required></select>
+                </div>
+                <div class="form-group">
+                    <label for="txDate">Date</label>
+                    <input type="date" id="txDate" required>
+                </div>
+                <div class="form-group" style="max-width:118px;">
+                    <label for="txTime">Heure (opt.)</label>
+                    <input type="time" step="1" id="txTime">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="txType">Type d'opération</label>
+                    <select id="txType" required>
+                        <option value="BUY">Achat (BUY)</option>
+                        <option value="SELL">Vente (SELL)</option>
+                        <option value="DIVIDEND">Dividende net (DIVIDEND)</option>
+                        <option value="DEPOSIT">Dépôt espèces (DEPOSIT)</option>
+                        <option value="WITHDRAW">Retrait espèces (WITHDRAW)</option>
+                        <option value="INTEREST">Intérêts espèces (INTEREST)</option>
+                        <option value="TAX">Taxe / TTF (TAX)</option>
+                        <option value="FEE">Frais / SEC (FEE)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="txCurrency">Devise</label>
+                    <select id="txCurrency">
+                        <option value="EUR">EUR (€)</option>
+                        <option value="USD">USD ($)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group" id="groupTicker">
+                <label for="txTicker" id="lblTicker">Actif (Ticker)</label>
+                <input list="assetsDatalist" id="txTicker" placeholder="ex: MAIN, PSP5, KO...">
+                <datalist id="assetsDatalist"></datalist>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group" id="groupQty">
+                    <label for="txQty" id="lblQty">Quantité</label>
+                    <input type="number" step="0.0001" min="0" id="txQty" value="1">
+                </div>
+                <div class="form-group">
+                    <label for="txPrice" id="lblPrice">Prix unitaire</label>
+                    <input type="number" step="0.0001" id="txPrice" required>
+                </div>
+            </div>
+
+            <div class="form-row" id="groupDivDetails" style="display:none;">
+                <div class="form-group">
+                    <label for="txGross">Montant brut (opt.)</label>
+                    <input type="number" step="0.01" id="txGross" placeholder="ex: 0.51">
+                </div>
+                <div class="form-group">
+                    <label for="txWht">Retenue WHT (opt., négatif)</label>
+                    <input type="number" step="0.01" id="txWht" placeholder="ex: -0.15">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group" id="groupFees">
+                    <label for="txFees">Frais</label>
+                    <input type="number" step="0.01" min="0" id="txFees" value="0">
+                </div>
+                <div class="form-group">
+                    <label for="txCashAmount">Impact cash exact (opt.)</label>
+                    <input type="number" step="0.01" id="txCashAmount" placeholder="Auto si vide">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group" style="max-width:140px;">
+                    <label for="txPositionId">Position ID (opt.)</label>
+                    <input type="text" id="txPositionId" placeholder="ex: 123456">
+                </div>
+                <div class="form-group">
+                    <label for="txNotes">Notes (optionnel)</label>
+                    <input type="text" id="txNotes" placeholder="Commentaire...">
+                </div>
+            </div>
+
+            <div class="modal-actions">
+                <button type="button" class="btn-cancel" data-close="modalTx">Annuler</button>
+                <button type="submit" class="btn-submit">Enregistrer</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- MODALE : DÉTAIL D'UNE POSITION -->
+    <dialog id="modalPositionDetail">
+        <div class="dlg-inner">
+            <div class="dlg-head">
+                <div>
+                    <h2 id="detailTitle">TICKER</h2>
+                    <small id="detailSubtitle" style="color:var(--muted-color);"></small>
+                </div>
+                <button type="button" class="dlg-close" data-close="modalPositionDetail" aria-label="Fermer">✕</button>
+            </div>
+
+            <div class="detail-kpi-grid">
+                <div class="detail-kpi">
+                    <span class="l">Quantité</span>
+                    <span class="v" id="detailQty">0</span>
+                </div>
+                <div class="detail-kpi">
+                    <span class="l">PRU</span>
+                    <span class="v" id="detailPru">0,00</span>
+                </div>
+                <div class="detail-kpi">
+                    <span class="l">Cours actuel</span>
+                    <span class="v price-editable" id="detailPrice" title="Cliquer pour modifier">0,00</span>
+                </div>
+                <div class="detail-kpi">
+                    <span class="l">Gain latent</span>
+                    <span class="v" id="detailGain">0,00</span>
+                </div>
+            </div>
+
+            <div class="form-row" style="align-items:flex-end; margin-bottom:0.75rem;">
+                <div class="form-group" style="margin-bottom:0;">
+                    <label for="detailZoneSelect">Zone géographique (Supabase + sauvegarde locale)</label>
+                    <select id="detailZoneSelect"></select>
+                </div>
+                <div style="font-size:0.78rem; color:var(--muted-color); padding-bottom:0.3rem;" id="detailRealizedSummary"></div>
+            </div>
+
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.55rem;">
+                <h3 style="margin:0; font-size:0.95rem;">Historique sur ce titre</h3>
+                <div style="display:flex; gap:0.4rem;">
+                    <button type="button" id="btnDetailOpenEvents" class="btn-mini-blue">Voir Ventes / Dividendes</button>
+                    <button type="button" id="btnAddTxForTicker" class="btn-mini">+ Opération</button>
+                </div>
+            </div>
+
+            <div id="detailTxList" style="max-height:36vh; overflow-y:auto; display:flex; flex-direction:column; gap:0.4rem;"></div>
+        </div>
+    </dialog>
+
+    <!-- MODALE : LIQUIDITÉS D'UN COURTIER -->
+    <dialog id="modalCash" style="max-width:390px;">
+        <form id="formCash" method="dialog" class="dlg-inner">
+            <div class="dlg-head">
+                <div>
+                    <h2 id="modalCashTitle">Liquidités</h2>
+                    <small style="color:var(--muted-color);">Sauvegardées dans votre navigateur</small>
+                </div>
+                <button type="button" class="dlg-close" data-close="modalCash" aria-label="Fermer">✕</button>
+            </div>
+
+            <div id="cashEstimateBox" class="estimate-box" style="display:none;">
+                <div id="cashEstimateText"></div>
+                <button type="button" id="btnApplyCashEstimate" class="btn-mini-blue" style="align-self:flex-start;">Appliquer cette estimation</button>
+            </div>
+
+            <div class="form-group">
+                <label for="cashAmountInput" id="cashAmountLabel">Solde espèces exact</label>
+                <input type="number" step="0.01" id="cashAmountInput" required>
+            </div>
+
+            <div class="modal-actions">
+                <button type="button" class="btn-cancel" data-close="modalCash">Annuler</button>
+                <button type="submit" class="btn-submit">Enregistrer</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- MODALE : CHANGER ZONE GÉOGRAPHIQUE EN 1 CLIC -->
+    <dialog id="modalZonePicker" style="max-width:360px;">
+        <form id="formZonePicker" method="dialog" class="dlg-inner">
+            <div class="dlg-head">
+                <h2 id="zonePickerTitle">Zone géographique</h2>
+                <button type="button" class="dlg-close" data-close="modalZonePicker" aria-label="Fermer">✕</button>
+            </div>
+            <div class="form-group">
+                <label for="zonePickerSelect">Sélectionner la zone</label>
+                <select id="zonePickerSelect"></select>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn-cancel" data-close="modalZonePicker">Annuler</button>
+                <button type="submit" class="btn-submit">Appliquer</button>
+            </div>
+        </form>
+    </dialog>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        // --- INITIALISATION SUPABASE (STRICTEMENT IDENTIQUE À index-Copie.html) ---
+        const supabaseUrl = 'https://zwbwkhqyjeeykixtpldi.supabase.co';
+        const supabaseKey = 'sb_publishable_RdxzQzvTpjj8nS1B2hDpmw_w4GH_9UC';
+        const supabaseClient = window.supabase.createClient(supabaseUrl, supabaseKey);
+
+        // --- CLÉS LOCALSTORAGE ---
+        const LS_RATE = 'portfolio_eur_usd_rate_v1';
+        const LS_CASH = 'portfolio_broker_cash_v1';
+        const LS_GEO = 'portfolio_geo_zones_v1';
+
+        const BASE_BROKERS = ['Bourse Direct', 'XTB USD', 'XTB EUR', 'Trade Republic'];
+
+        const GEO_ZONES = [
+            { id: 'US', label: '🇺🇸 États-Unis', short: 'États-Unis', color: '#1976d2', tickers: ['PSP5', 'MAIN', 'KO', 'T', 'NEO', 'PATH', 'AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'TSLA', 'SPY', 'VOO', 'QQQ', 'PUST'] },
+            { id: 'EU', label: '🇪🇺 Europe', short: 'Europe', color: '#2e7d32', tickers: ['ETZ', 'SEL', 'SXRG', '36B3', 'DBG', 'CEBH', 'ORA', 'AF', 'STM', 'CS', 'ACA', 'STLAP', 'ALXP'] },
+            { id: 'WORLD', label: '🌍 Monde développé', short: 'Monde', color: '#00897b', tickers: ['SUSW', 'WSRI', 'SUWS', 'CW8', 'WPEA', 'IWDA', 'URTH', 'MWRD'] },
+            { id: 'EM', label: '🌏 Marchés Émergents', short: 'Émergents', color: '#ef6c00', tickers: ['PAEEM', 'EIMI', 'NIO', 'LI', 'VWO', 'IEMG'] },
+            { id: 'COMMODITIES', label: '🥇 Or & Matières premières', short: 'Or & Mat. prem.', color: '#f9a825', tickers: ['IAUP', 'IS0E', 'VALE'] },
+            { id: 'OTHER', label: '📦 Autres / Non classés', short: 'Autres', color: '#78909c', tickers: [] }
+        ];
+
+        // --- ÉTAT GLOBAL ---
+        let assets = [];
+        let transactions = [];
+        let activeBroker = 'ALL';
+        let activeView = 'broker'; // 'broker' | 'geo' | 'ticker'
+        let searchQuery = '';
+        let sortMode = 'ticker:asc';
+        let showCashPills = true;
+
+        let historySearch = '';
+        let historyTypeFilter = 'ALL';
+
+        let evTypeFilter = 'SELL_DIV'; // 'SELL_DIV' | 'SELL' | 'DIVIDEND' | 'CASH' | 'ALL'
+        let evBrokerFilter = 'ALL';
+        let evTickerFilter = 'ALL';
+        let evSearchQuery = '';
+
+        const expandedBrokers = new Set(); // repliés par défaut comme Screenshot_2026_12_22-2.png
+        const expandedZones = new Set();
+        const expandedTickers = new Set(); // clé : `${broker}::${ticker}` ou `flat::${ticker}`
+
+        let brokerCashMap = loadJsonLS(LS_CASH, {});
+        let geoOverrides = loadJsonLS(LS_GEO, {});
+        let currentDetailTicker = null;
+        let currentDetailBroker = null;
+        let currentCashBroker = null;
+        let currentCashEstimate = null;
+        let currentZoneTicker = null;
+        let lastFifoResult = { positionsByBrokerTicker: [], flatPositions: [], eventsMeta: {}, cashEstimates: {} };
+
+        // --- UTILITAIRES ---
+        function loadJsonLS(key, fallback) {
+            try {
+                const raw = localStorage.getItem(key);
+                return raw ? JSON.parse(raw) : fallback;
+            } catch {
+                return fallback;
+            }
+        }
+        function saveJsonLS(key, val) {
+            try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* ignore */ }
+        }
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function displayBrokerName(broker) {
+            return broker === 'Bourse Direct' ? 'PEA Bourse Direct' : (broker || 'Autre');
+        }
+
+        function getBrokerCurrency(broker) {
+            if (String(broker).toUpperCase().includes('USD')) return 'USD';
+            const found = transactions.find(t => t.broker === broker && t.currency);
+            return found ? found.currency : 'EUR';
+        }
+
+        function getAllBrokers() {
+            const set = new Set(BASE_BROKERS);
+            transactions.forEach(t => { if (t.broker) set.add(t.broker); });
+            return [...set];
+        }
+
+        function normalizeZoneValue(raw) {
+            if (!raw) return null;
+            const s = String(raw).trim();
+            if (!s) return null;
+            const upper = s.toUpperCase();
+            const byId = GEO_ZONES.find(z => z.id === upper);
+            if (byId) return byId.id;
+            const clean = s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            if (clean.includes('etats-unis') || clean.includes('etats unis') || clean.includes('usa') || clean === 'us' || clean.includes('amerique')) return 'US';
+            if (clean.includes('europe') || clean.includes('france') || clean === 'eu' || clean.includes('zone euro')) return 'EU';
+            if (clean.includes('monde') || clean.includes('world') || clean.includes('global') || clean.includes('developp')) return 'WORLD';
+            if (clean.includes('emerg') || clean.includes('asie') || clean.includes('chine') || clean === 'em') return 'EM';
+            if (/\bor\b/.test(clean) || clean.includes('gold') || clean.includes('matiere') || clean.includes('commod') || clean.includes('metaux')) return 'COMMODITIES';
+            if (clean.includes('autre') || clean.includes('non classe') || clean.includes('other')) return 'OTHER';
+            return null;
+        }
+
+        function getZoneIdForTicker(ticker) {
+            const tk = String(ticker || '').toUpperCase();
+            const asset = assets.find(a => (a.ticker || '').toUpperCase() === tk);
+            const fromDb = asset ? normalizeZoneValue(asset.zone) : null;
+            if (fromDb) return fromDb;
+            if (geoOverrides[tk]) return geoOverrides[tk];
+            for (const z of GEO_ZONES) {
+                if (z.tickers.includes(tk)) return z.id;
+            }
+            return 'OTHER';
+        }
+
+        async function saveZoneForTicker(ticker, zoneId) {
+            const tk = String(ticker || '').trim().toUpperCase();
+            if (!tk) return;
+            geoOverrides[tk] = zoneId;
+            saveJsonLS(LS_GEO, geoOverrides);
+
+            const assetIdx = assets.findIndex(a => (a.ticker || '').toUpperCase() === tk);
+            if (assetIdx !== -1) {
+                const { error } = await supabaseClient
+                    .from('portfolio_assets')
+                    .update({ zone: zoneId })
+                    .eq('ticker', assets[assetIdx].ticker);
+                if (error) {
+                    console.error(error);
+                    showError(`Zone enregistrée localement, mais erreur Supabase (${tk}) : ${error.message}`);
+                } else {
+                    assets[assetIdx].zone = zoneId;
+                    hideError();
+                }
+            }
+            renderAll();
+        }
+
+        function getZoneInfo(zoneId) {
+            return GEO_ZONES.find(z => z.id === zoneId) || GEO_ZONES[GEO_ZONES.length - 1];
+        }
+
+        function getRate() {
+            const r = parseFloat(document.getElementById('eurUsdRate').value);
+            return (isNaN(r) || r <= 0) ? 0.92 : r;
+        }
+        function toEur(val, cur) {
+            const n = Number(val) || 0;
+            return cur === 'USD' ? n * getRate() : n;
+        }
+
+        function fmtMoney(val, cur = 'EUR', showSign = false) {
+            const n = Number(val) || 0;
+            const sym = cur === 'USD' ? '$' : '€';
+            const sign = showSign && n > 0 ? '+' : '';
+            return `${sign}${n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${sym}`;
+        }
+
+        function fmtQty(val) {
+            const n = Number(val) || 0;
+            return n.toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 4 });
+        }
+
+        function fmtPct(val, showSign = true) {
+            const n = Number(val) || 0;
+            const sign = showSign && n > 0 ? '+' : '';
+            return `${sign}${n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+        }
+
+        function fmtDateFr(iso) {
+            if (!iso) return '—';
+            const parts = String(iso).split('-');
+            if (parts.length !== 3) return String(iso);
+            const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+            if (isNaN(d.getTime())) return String(iso);
+            return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+        }
+
+        function chevronSvg(cls) {
+            return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
+        }
+
+        function showError(msg) {
+            document.getElementById('errorBannerText').textContent = msg;
+            document.getElementById('errorBanner').classList.add('visible');
+        }
+        function hideError() {
+            document.getElementById('errorBanner').classList.remove('visible');
+        }
+
+        // --- CHARGEMENT SUPABASE ---
+        function hasNum(val) {
+            return val !== null && val !== undefined && val !== '' && !isNaN(Number(val));
+        }
+
+        function getTxTimePart(tx) {
+            if (!tx || !tx.tx_time) return '';
+            const raw = String(tx.tx_time).trim();
+            if (!raw) return '';
+            const m = raw.match(/(\d{2}:\d{2}(?::\d{2})?)/);
+            return m ? (m[1].length === 5 ? m[1] + ':00' : m[1]) : raw;
+        }
+
+        function getTxSortTime(tx) {
+            const t = getTxTimePart(tx);
+            if (t) return t;
+            if (tx.type === 'BUY') return '00:00:00';
+            if (tx.type === 'SELL') return '23:59:58';
+            return '23:59:59';
+        }
+
+        function compareTxChrono(a, b) {
+            const da = String(a.date || '');
+            const db = String(b.date || '');
+            if (da !== db) return da < db ? -1 : 1;
+            const ta = getTxSortTime(a);
+            const tb = getTxSortTime(b);
+            if (ta !== tb) return ta < tb ? -1 : 1;
+            const rank = (t) => t === 'BUY' ? 0 : (t === 'SELL' ? 1 : 2);
+            const ra = rank(a.type), rb = rank(b.type);
+            if (ra !== rb) return ra - rb;
+            return (Number(a.id) || 0) - (Number(b.id) || 0);
+        }
+
+        function compareTxDesc(a, b) {
+            return -compareTxChrono(a, b);
+        }
+
+        function isCashFlowType(type) {
+            return ['DEPOSIT', 'WITHDRAW', 'INTEREST', 'TAX', 'FEE'].includes(type);
+        }
+
+        function getTxCashImpact(tx) {
+            if (hasNum(tx.cash_amount)) return Number(tx.cash_amount);
+            const qty = parseFloat(tx.quantity) || 0;
+            const price = parseFloat(tx.price) || 0;
+            const fees = parseFloat(tx.fees) || 0;
+            if (tx.type === 'DEPOSIT' || tx.type === 'INTEREST') return Math.abs(price);
+            if (tx.type === 'WITHDRAW' || tx.type === 'FEE' || tx.type === 'TAX') return -Math.abs(price);
+            if (tx.type === 'DIVIDEND') return price;
+            if (tx.type === 'BUY') return -(qty * price + fees);
+            if (tx.type === 'SELL') return (qty * price - fees);
+            return 0;
+        }
+
+        function getDivNetAmount(tx) {
+            if (hasNum(tx.cash_amount)) return Number(tx.cash_amount);
+            return parseFloat(tx.price) || 0;
+        }
+
+        function formatDivDetails(tx, cur) {
+            const parts = [];
+            if (hasNum(tx.gross_amount)) parts.push(`Brut : ${fmtMoney(tx.gross_amount, cur)}`);
+            if (hasNum(tx.withholding_tax) && Number(tx.withholding_tax) !== 0) parts.push(`WHT : ${fmtMoney(tx.withholding_tax, cur)}`);
+            return parts.join(' • ');
+        }
+
+        function formatTxNotes(tx) {
+            const parts = [];
+            if (tx.position_id !== null && tx.position_id !== undefined && String(tx.position_id).trim() !== '') {
+                parts.push(`ID #${tx.position_id}`);
+            }
+            if (tx.notes) parts.push(tx.notes);
+            return parts.join(' • ');
+        }
+
+        async function loadData() {
+            const dot = document.getElementById('statusDot');
+            const text = document.getElementById('statusText');
+            try {
+                const [resAssets, resTx] = await Promise.all([
+                    supabaseClient.from('portfolio_assets').select('*').order('ticker'),
+                    supabaseClient.from('portfolio_transactions').select('*').order('date', { ascending: false })
+                ]);
+                if (resAssets.error) throw resAssets.error;
+                if (resTx.error) throw resTx.error;
+                assets = resAssets.data || [];
+                transactions = (resTx.data || []).sort(compareTxDesc);
+                hideError();
+                populateBrokerDropdowns();
+                renderDatalist();
+                renderAll();
+                dot.classList.remove('error');
+                dot.classList.add('online');
+                text.textContent = 'En direct';
+            } catch (err) {
+                console.error(err);
+                dot.classList.remove('online');
+                dot.classList.add('error');
+                text.textContent = 'Erreur';
+                showError(`Erreur de connexion Supabase : ${err.message || err}`);
+            }
+        }
+
+        function populateBrokerDropdowns() {
+            const brokers = getAllBrokers();
+            const filterSel = document.getElementById('brokerFilter');
+            const prevFilter = filterSel.value || activeBroker;
+            filterSel.innerHTML = `<option value="ALL">🌐 Tous les courtiers</option>` +
+                brokers.map(b => `<option value="${escapeHtml(b)}">${escapeHtml(displayBrokerName(b))}</option>`).join('');
+            filterSel.value = brokers.includes(prevFilter) ? prevFilter : 'ALL';
+            activeBroker = filterSel.value;
+
+            const txSel = document.getElementById('txBroker');
+            const prevTx = txSel.value;
+            txSel.innerHTML = brokers.map(b => `<option value="${escapeHtml(b)}">${escapeHtml(displayBrokerName(b))}</option>`).join('');
+            if (brokers.includes(prevTx)) txSel.value = prevTx;
+
+            const evSel = document.getElementById('evBrokerFilter');
+            const prevEv = evSel.value;
+            evSel.innerHTML = `<option value="ALL">Tous courtiers</option>` +
+                brokers.map(b => `<option value="${escapeHtml(b)}">${escapeHtml(displayBrokerName(b))}</option>`).join('');
+            evSel.value = brokers.includes(prevEv) ? prevEv : 'ALL';
+        }
+
+        function renderDatalist() {
+            const dl = document.getElementById('assetsDatalist');
+            dl.innerHTML = assets.map(a =>
+                `<option value="${escapeHtml(a.ticker)}">${escapeHtml(a.name)} (${escapeHtml(a.currency)})</option>`
+            ).join('');
+        }
+
+        // --- MOTEUR FIFO CHRONOLOGIQUE PAR COUPLE (broker, ticker) ---
+        function computePortfolio(allTx) {
+            const chrono = [...allTx].sort(compareTxChrono);
+
+            const btMap = {}; // key: `${broker}::${ticker}`
+            const eventsMeta = {}; // key: tx.id -> { realizedGainNative, costSoldNative, netAmountNative, realizedPct, currency }
+            const cashEstimates = {}; // broker -> { amount, hasCashFlow, currency }
+
+            chrono.forEach(tx => {
+                const broker = tx.broker || 'Autre';
+                const qty = parseFloat(tx.quantity) || 0;
+                const price = parseFloat(tx.price) || 0;
+                const fees = parseFloat(tx.fees) || 0;
+                const txCur = tx.currency || getBrokerCurrency(broker);
+
+                // Estimation exacte des liquidités par courtier (priorité à cash_amount)
+                if (!cashEstimates[broker]) {
+                    cashEstimates[broker] = { amount: 0, hasCashFlow: false, currency: getBrokerCurrency(broker) };
+                }
+                cashEstimates[broker].amount += getTxCashImpact(tx);
+                if (hasNum(tx.cash_amount) || isCashFlowType(tx.type) || tx.type === 'DIVIDEND') {
+                    cashEstimates[broker].hasCashFlow = true;
+                }
+
+                // Ignorer ticker null/vide pour les positions FIFO
+                const rawTicker = (tx.ticker || '').trim().toUpperCase();
+                if (!rawTicker) return;
+
+                const key = `${broker}::${rawTicker}`;
+                if (!btMap[key]) {
+                    const assetInfo = assets.find(a => (a.ticker || '').toUpperCase() === rawTicker) || {
+                        name: rawTicker,
+                        currency: txCur,
+                        current_price: price
+                    };
+                    const posCurrency = txCur;
+                    const assetCur = assetInfo.currency || posCurrency;
+                    let currentPriceInPosCur = parseFloat(assetInfo.current_price ?? price ?? 0) || 0;
+                    if (assetCur === 'USD' && posCurrency === 'EUR') {
+                        currentPriceInPosCur = currentPriceInPosCur * getRate();
+                    } else if (assetCur === 'EUR' && posCurrency === 'USD') {
+                        currentPriceInPosCur = currentPriceInPosCur / getRate();
+                    }
+
+                    btMap[key] = {
+                        key,
+                        broker,
+                        ticker: rawTicker,
+                        name: assetInfo.name || rawTicker,
+                        currency: posCurrency,
+                        currentPrice: currentPriceInPosCur,
+                        lots: [],
+                        hasSells: false,
+                        realizedGainNative: 0,
+                        realizedGainEur: 0,
+                        divTotalNative: 0,
+                        divTotalEur: 0
+                    };
+                }
+                const entry = btMap[key];
+
+                if (tx.type === 'BUY' && qty > 0) {
+                    const unitCost = (qty * price + fees) / qty;
+                    entry.lots.push({
+                        id: tx.id,
+                        date: tx.date,
+                        txTime: getTxTimePart(tx),
+                        positionId: (tx.position_id !== null && tx.position_id !== undefined && String(tx.position_id).trim() !== '') ? String(tx.position_id).trim() : null,
+                        broker,
+                        originalQty: qty,
+                        remainingQty: qty,
+                        price,
+                        fees,
+                        unitCost,
+                        currency: txCur,
+                        notes: tx.notes || ''
+                    });
+                } else if (tx.type === 'SELL' && qty > 0) {
+                    entry.hasSells = true;
+                    const sellPosId = (tx.position_id !== null && tx.position_id !== undefined && String(tx.position_id).trim() !== '') ? String(tx.position_id).trim() : null;
+                    let toDeduct = qty;
+                    let costSold = 0;
+
+                    // 1) Priorité au lot portant le même position_id (XTB)
+                    if (sellPosId) {
+                        for (const lot of entry.lots) {
+                            if (toDeduct <= 0.0000001) break;
+                            if (lot.remainingQty > 0 && lot.positionId === sellPosId) {
+                                const taken = Math.min(lot.remainingQty, toDeduct);
+                                costSold += taken * lot.unitCost;
+                                lot.remainingQty -= taken;
+                                toDeduct -= taken;
+                            }
+                        }
+                    }
+                    // 2) Complément ou méthode standard en FIFO chronologique
+                    for (const lot of entry.lots) {
+                        if (toDeduct <= 0.0000001) break;
+                        if (lot.remainingQty > 0) {
+                            const taken = Math.min(lot.remainingQty, toDeduct);
+                            costSold += taken * lot.unitCost;
+                            lot.remainingQty -= taken;
+                            toDeduct -= taken;
+                        }
+                    }
+
+                    const netProceeds = qty * price - fees;
+                    const realized = netProceeds - costSold;
+                    const realizedPct = costSold > 0 ? (realized / costSold) * 100 : 0;
+                    entry.realizedGainNative += realized;
+                    entry.realizedGainEur += toEur(realized, entry.currency);
+                    eventsMeta[tx.id] = {
+                        costSoldNative: costSold,
+                        netAmountNative: netProceeds,
+                        realizedGainNative: realized,
+                        realizedPct,
+                        currency: entry.currency
+                    };
+                } else if (tx.type === 'DIVIDEND') {
+                    const divNet = getDivNetAmount(tx);
+                    entry.divTotalNative += divNet;
+                    entry.divTotalEur += toEur(divNet, txCur);
+                    eventsMeta[tx.id] = {
+                        netAmountNative: divNet,
+                        currency: txCur
+                    };
+                }
+            });
+
+            // Construction des positions ouvertes par (broker, ticker)
+            const positionsByBrokerTicker = [];
+            Object.values(btMap).forEach(e => {
+                const openLots = e.lots.filter(l => l.remainingQty > 0.00001);
+                const qty = openLots.reduce((s, l) => s + l.remainingQty, 0);
+                if (qty <= 0.00001) return;
+
+                const costTotal = openLots.reduce((s, l) => s + l.remainingQty * l.unitCost, 0);
+                const pru = costTotal / qty;
+                const valNative = qty * e.currentPrice;
+                const gainNative = valNative - costTotal;
+                const valEur = toEur(valNative, e.currency);
+                const invEur = toEur(costTotal, e.currency);
+                const gainEur = valEur - invEur;
+                const gainPct = invEur > 0 ? (gainEur / invEur) * 100 : 0;
+
+                openLots.sort((a, b) => -compareTxChrono(
+                    { date: a.date, tx_time: a.txTime, type: 'BUY', id: a.id },
+                    { date: b.date, tx_time: b.txTime, type: 'BUY', id: b.id }
+                ));
+
+                positionsByBrokerTicker.push({
+                    ...e,
+                    zoneId: getZoneIdForTicker(e.ticker),
+                    openLots,
+                    qty,
+                    costTotal,
+                    pru,
+                    valNative,
+                    gainNative,
+                    valEur,
+                    invEur,
+                    gainEur,
+                    gainPct,
+                    mixedCurrency: false
+                });
+            });
+
+            // Fusion à plat par ticker (pour la vue "Par ticker")
+            const flatMap = {};
+            positionsByBrokerTicker.forEach(p => {
+                if (!flatMap[p.ticker]) {
+                    flatMap[p.ticker] = {
+                        key: `flat::${p.ticker}`,
+                        ticker: p.ticker,
+                        name: p.name,
+                        currency: p.currency,
+                        mixedCurrency: false,
+                        currentPrice: p.currentPrice,
+                        zoneId: p.zoneId,
+                        brokers: new Set(),
+                        openLots: [],
+                        hasSells: false,
+                        qty: 0,
+                        costTotal: 0,
+                        valNative: 0,
+                        gainNative: 0,
+                        valEur: 0,
+                        invEur: 0,
+                        gainEur: 0,
+                        divTotalNative: 0,
+                        divTotalEur: 0,
+                        realizedGainNative: 0,
+                        realizedGainEur: 0
+                    };
+                }
+                const f = flatMap[p.ticker];
+                if (f.currency !== p.currency) f.mixedCurrency = true;
+                f.brokers.add(p.broker);
+                f.openLots.push(...p.openLots);
+                if (p.hasSells) f.hasSells = true;
+                f.qty += p.qty;
+                f.costTotal += p.costTotal;
+                f.valNative += p.valNative;
+                f.gainNative += p.gainNative;
+                f.valEur += p.valEur;
+                f.invEur += p.invEur;
+                f.gainEur += p.gainEur;
+                f.divTotalNative += p.divTotalNative;
+                f.divTotalEur += p.divTotalEur;
+                f.realizedGainNative += p.realizedGainNative;
+                f.realizedGainEur += p.realizedGainEur;
+            });
+
+            const flatPositions = Object.values(flatMap).map(f => {
+                f.openLots.sort((a, b) => -compareTxChrono(
+                    { date: a.date, tx_time: a.txTime, type: 'BUY', id: a.id },
+                    { date: b.date, tx_time: b.txTime, type: 'BUY', id: b.id }
+                ));
+                const pru = (!f.mixedCurrency && f.qty > 0) ? f.costTotal / f.qty : 0;
+                const gainPct = f.invEur > 0 ? (f.gainEur / f.invEur) * 100 : 0;
+                return { ...f, brokers: [...f.brokers], pru, gainPct };
+            });
+
+            return { positionsByBrokerTicker, flatPositions, eventsMeta, cashEstimates };
+        }
+
+        function sortPositionList(list) {
+            const [key, dir] = sortMode.split(':');
+            const mult = dir === 'asc' ? 1 : -1;
+            return [...list].sort((a, b) => {
+                if (key === 'ticker') return a.ticker.localeCompare(b.ticker) * mult;
+                if (key === 'value') return (a.valEur - b.valEur) * mult;
+                if (key === 'gainEur') return (a.gainEur - b.gainEur) * mult;
+                if (key === 'gainPct') return (a.gainPct - b.gainPct) * mult;
+                return 0;
+            });
+        }
+
+        function matchesSearch(p, q) {
+            if (!q) return true;
+            return p.ticker.toLowerCase().includes(q) || p.name.toLowerCase().includes(q);
+        }
+
+        // --- RENDU HTML D'UN ACCORDÉON TICKER ---
+        function renderTickerAccordionHtml(p, opts = {}) {
+            const isOpen = expandedTickers.has(p.key);
+            const isMixed = !!p.mixedCurrency;
+            const isUsd = !isMixed && p.currency === 'USD';
+            const zone = getZoneInfo(p.zoneId);
+            const lotsCount = p.openLots.length;
+            const lotsLabel = `${lotsCount} ${lotsCount > 1 ? 'achats' : 'achat'}`;
+
+            const showBrokerTag = opts.showBrokerTag && (p.brokers ? p.brokers.length > 0 : !!p.broker);
+            const brokerTags = showBrokerTag
+                ? (p.brokers ? p.brokers : [p.broker]).map(b => `<span class="tag-pill tag-broker">${escapeHtml(displayBrokerName(b))}</span>`).join('')
+                : '';
+
+            const zoneTag = `<span class="tag-pill tag-zone" data-action="pick-zone" data-ticker="${escapeHtml(p.ticker)}" title="Cliquer pour modifier la zone">${escapeHtml(zone.short)}</span>`;
+            const fifoTag = p.hasSells ? `<span class="tag-pill tag-fifo" title="Ventes déduites par position_id / FIFO">FIFO</span>` : '';
+
+            const lotsHtml = p.openLots.map(lot => {
+                const lotIsUsd = lot.currency === 'USD';
+                const lotAsset = assets.find(a => (a.ticker || '').toUpperCase() === p.ticker);
+                let lotCurPrice = p.currentPrice;
+                if (lotAsset && lotAsset.currency) {
+                    const aCur = lotAsset.currency;
+                    const aPrice = parseFloat(lotAsset.current_price || 0);
+                    if (aCur === lot.currency) lotCurPrice = aPrice;
+                    else if (aCur === 'USD' && lot.currency === 'EUR') lotCurPrice = aPrice * getRate();
+                    else if (aCur === 'EUR' && lot.currency === 'USD') lotCurPrice = aPrice / getRate();
+                }
+
+                const lotCost = lot.remainingQty * lot.unitCost;
+                const lotVal = lot.remainingQty * lotCurPrice;
+                const lotGain = lotVal - lotCost;
+                const lotPct = lotCost > 0 ? (lotGain / lotCost) * 100 : 0;
+                const isPartial = lot.remainingQty < lot.originalQty - 0.00001;
+                const meta = [];
+                if (lot.txTime) meta.push(escapeHtml(lot.txTime.slice(0, 5)));
+                if (lot.positionId) meta.push(`<span class="tag-pill tag-pid">ID #${escapeHtml(lot.positionId)}</span>`);
+                if (opts.showBrokerInLot && lot.broker) meta.push(escapeHtml(displayBrokerName(lot.broker)));
+                if (isPartial) meta.push(`Partiel (${fmtQty(lot.remainingQty)}/${fmtQty(lot.originalQty)})`);
+                if (lot.fees > 0) meta.push(`Frais : ${fmtMoney(lot.fees, lot.currency)}`);
+                if (lot.notes) meta.push(escapeHtml(lot.notes));
+
+                return `
+                    <div class="lot-row">
+                        <div class="l-date">
+                            <strong>${escapeHtml(fmtDateFr(lot.date))}</strong>
+                            ${meta.length ? `<div class="lot-meta">${meta.join(' • ')}</div>` : ''}
+                        </div>
+                        <div class="l-buy right mobile-lbl" data-lbl="Achat">
+                            ${fmtMoney(lot.price, lot.currency)}
+                            ${lot.fees > 0 ? `<span class="sub-line">PRU : ${fmtMoney(lot.unitCost, lot.currency)}</span>` : ''}
+                        </div>
+                        <div class="l-qty right mobile-lbl" data-lbl="Qté">${fmtQty(lot.remainingQty)}</div>
+                        <div class="l-inv right mobile-lbl" data-lbl="Investi">${fmtMoney(lotCost, lot.currency)}</div>
+                        <div class="l-gain right mobile-lbl ${lotGain >= 0 ? 'pos-green' : 'pos-red'}" data-lbl="Gain">
+                            ${fmtMoney(lotGain, lot.currency, true)}<br>
+                            <small>(${fmtPct(lotPct)})</small>
+                        </div>
+                        <div class="l-val right mobile-lbl" data-lbl="Valeur">
+                            <strong>${fmtMoney(lotVal, lot.currency)}</strong>
+                            ${lotIsUsd ? `<span class="sub-line">≈ ${fmtMoney(toEur(lotVal, 'USD'), 'EUR')}</span>` : ''}
+                        </div>
+                        <div class="l-act right">
+                            <button type="button" class="lot-del-btn" data-action="delete-tx" data-id="${lot.id}" title="Supprimer cette transaction">🗑️</button>
+                        </div>
+                    </div>`;
+            }).join('');
+
+            const detailBroker = p.broker || (p.brokers && p.brokers.length === 1 ? p.brokers[0] : 'ALL');
+            const refAsset = assets.find(a => (a.ticker || '').toUpperCase() === p.ticker);
+            const editPriceCur = refAsset ? refAsset.currency : p.currency;
+            const editPriceVal = refAsset ? (parseFloat(refAsset.current_price || 0) || p.currentPrice) : p.currentPrice;
+
+            const footerInv = isMixed
+                ? `Investi total : <strong>${fmtMoney(p.invEur, 'EUR')}</strong>`
+                : `Investi total : <strong>${fmtMoney(p.costTotal, p.currency)}</strong>${isUsd ? ` (≈ ${fmtMoney(p.invEur, 'EUR')})` : ''}`;
+            const footerDiv = isMixed
+                ? (p.divTotalEur !== 0 ? `<span class="${p.divTotalEur >= 0 ? 'pos-green' : 'pos-red'}">Dividendes : ${fmtMoney(p.divTotalEur, 'EUR', true)}</span>` : '')
+                : (p.divTotalNative !== 0 ? `<span class="${p.divTotalNative >= 0 ? 'pos-green' : 'pos-red'}">Dividendes : ${fmtMoney(p.divTotalNative, p.currency, true)}</span>` : '');
+
+            return `
+                <div class="ticker-accordion ${isOpen ? 'open' : ''}" data-key="${escapeHtml(p.key)}">
+                    <div class="ticker-summary" data-action="toggle-ticker" data-key="${escapeHtml(p.key)}">
+                        <div class="sym-cell t-sym">
+                            <div class="sym-top">
+                                <span class="sym-code">${escapeHtml(p.ticker)}</span>
+                                <span class="tag-pill">${lotsLabel}</span>
+                                ${zoneTag}
+                                ${brokerTags}
+                                ${fifoTag}
+                            </div>
+                            <div class="sym-name">${escapeHtml(p.name)}</div>
+                        </div>
+                        <div class="right t-cours mobile-lbl" data-lbl="Cours">
+                            <span class="price-editable" data-action="edit-price" data-ticker="${escapeHtml(p.ticker)}" data-price="${editPriceVal}" title="Cliquer pour modifier le cours">${fmtMoney(editPriceVal, editPriceCur)}</span>
+                        </div>
+                        <div class="right t-qty">${fmtQty(p.qty)}</div>
+                        <div class="right t-pru mobile-lbl" data-lbl="PRU">${isMixed ? '<small style="color:var(--muted-color);">Multi-dev.</small>' : fmtMoney(p.pru, p.currency)}</div>
+                        <div class="right t-gain ${p.gainEur >= 0 ? 'pos-green' : 'pos-red'}">
+                            ${fmtMoney(p.gainEur, 'EUR', true)}<br>
+                            <small>(${fmtPct(p.gainPct)})</small>
+                            ${isUsd ? `<span class="sub-line">${fmtMoney(p.gainNative, 'USD', true)}</span>` : ''}
+                        </div>
+                        <div class="right t-val">
+                            <strong>${fmtMoney(p.valEur, 'EUR')}</strong>
+                            ${isUsd ? `<span class="sub-line">${fmtMoney(p.valNative, 'USD')}</span>` : ''}
+                        </div>
+                        <div class="summary-actions t-act">
+                            <button type="button" class="icon-btn" data-action="open-detail" data-ticker="${escapeHtml(p.ticker)}" data-broker="${escapeHtml(detailBroker)}" title="Détails de la position">⋮</button>
+                            ${chevronSvg('ticker-chevron')}
+                        </div>
+                    </div>
+
+                    <div class="ticker-lots">
+                        <div class="lots-header">
+                            <div>Date d'achat</div>
+                            <div class="right">Prix d'achat</div>
+                            <div class="right">Quantité</div>
+                            <div class="right">Coût investi</div>
+                            <div class="right">Gain/Perte au total</div>
+                            <div class="right">Valeur</div>
+                            <div></div>
+                        </div>
+                        ${lotsHtml}
+                        <div class="lots-footer">
+                            <div class="lots-footer-left">
+                                <span>${footerInv}</span>
+                                ${footerDiv}
+                            </div>
+                            <div class="lots-footer-right">
+                                <button type="button" class="btn-mini-blue" data-action="open-events-ticker" data-ticker="${escapeHtml(p.ticker)}" data-broker="${escapeHtml(detailBroker)}">Ventes / Div.</button>
+                                <button type="button" class="btn-mini" data-action="add-op" data-ticker="${escapeHtml(p.ticker)}" data-currency="${escapeHtml(isMixed ? '' : p.currency)}" data-broker="${escapeHtml(detailBroker === 'ALL' ? '' : detailBroker)}">+ Opération</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
+        }
+
+        // --- RENDU GLOBAL ---
+        function renderAll() {
+            const full = computePortfolio(transactions);
+            lastFifoResult = full;
+
+            const rate = getRate();
+            const toUsd = (val, cur) => {
+                const n = Number(val) || 0;
+                return cur === 'USD' ? n : (rate > 0 ? n / rate : 0);
+            };
+            const isBrokerUsd = activeBroker !== 'ALL' && getBrokerCurrency(activeBroker) === 'USD';
+
+            // Filtrage par courtier sélectionné dans le header
+            const brokerPositions = activeBroker === 'ALL'
+                ? full.positionsByBrokerTicker
+                : full.positionsByBrokerTicker.filter(p => p.broker === activeBroker);
+
+            const filteredTx = activeBroker === 'ALL'
+                ? transactions
+                : transactions.filter(t => t.broker === activeBroker);
+
+            // KPI globaux (EUR et équivalent USD)
+            let totalValEur = 0, totalInvEur = 0;
+            let totalValUsd = 0, totalInvUsd = 0;
+            let totalDivsEur = 0, totalDivGrossEur = 0, totalDivWhtEur = 0, hasDivMeta = false;
+            let totalDivsUsd = 0, totalDivGrossUsd = 0, totalDivWhtUsd = 0;
+            let totalRealizedEur = 0, totalInterestEur = 0, totalFeesTaxEur = 0;
+            let totalRealizedUsd = 0, totalInterestUsd = 0, totalFeesTaxUsd = 0;
+            let eventsCount = 0;
+
+            brokerPositions.forEach(p => {
+                totalValEur += p.valEur;
+                totalInvEur += p.invEur;
+                totalValUsd += p.currency === 'USD' ? p.valNative : toUsd(p.valEur, 'EUR');
+                totalInvUsd += p.currency === 'USD' ? p.costTotal : toUsd(p.invEur, 'EUR');
+            });
+
+            filteredTx.forEach(t => {
+                const cur = t.currency || getBrokerCurrency(t.broker);
+                if (t.type === 'DIVIDEND') {
+                    const netDiv = getDivNetAmount(t);
+                    totalDivsEur += toEur(netDiv, cur);
+                    totalDivsUsd += toUsd(netDiv, cur);
+                    if (hasNum(t.gross_amount)) {
+                        totalDivGrossEur += toEur(Number(t.gross_amount), cur);
+                        totalDivGrossUsd += toUsd(Number(t.gross_amount), cur);
+                        hasDivMeta = true;
+                    } else {
+                        totalDivGrossEur += toEur(netDiv, cur);
+                        totalDivGrossUsd += toUsd(netDiv, cur);
+                    }
+                    if (hasNum(t.withholding_tax)) {
+                        totalDivWhtEur += toEur(Number(t.withholding_tax), cur);
+                        totalDivWhtUsd += toUsd(Number(t.withholding_tax), cur);
+                        hasDivMeta = true;
+                    }
+                    eventsCount++;
+                } else if (t.type === 'SELL') {
+                    const meta = full.eventsMeta[t.id];
+                    if (meta) {
+                        totalRealizedEur += toEur(meta.realizedGainNative, meta.currency);
+                        totalRealizedUsd += toUsd(meta.realizedGainNative, meta.currency);
+                    }
+                    eventsCount++;
+                } else if (t.type === 'INTEREST') {
+                    const impact = getTxCashImpact(t);
+                    totalInterestEur += toEur(impact, cur);
+                    totalInterestUsd += toUsd(impact, cur);
+                } else if (t.type === 'FEE' || t.type === 'TAX') {
+                    const impact = getTxCashImpact(t);
+                    totalFeesTaxEur += toEur(impact, cur);
+                    totalFeesTaxUsd += toUsd(impact, cur);
+                }
+            });
+
+            const totalGain = totalValEur - totalInvEur;
+            const totalGainPct = totalInvEur > 0 ? (totalGain / totalInvEur) * 100 : 0;
+            const totalGainUsd = totalValUsd - totalInvUsd;
+            const totalGainPctUsd = totalInvUsd > 0 ? (totalGainUsd / totalInvUsd) * 100 : 0;
+
+            // Liquidités (saisie manuelle prioritaire, sinon estimation Supabase)
+            let totalCashEur = 0;
+            let hasAnyCash = false, usedManual = false, usedEstimate = false;
+            let singleBrokerCashNative = 0;
+            const cashBrokersToSum = activeBroker === 'ALL' ? getAllBrokers() : [activeBroker];
+            cashBrokersToSum.forEach(b => {
+                const bCur = getBrokerCurrency(b);
+                if (Object.prototype.hasOwnProperty.call(brokerCashMap, b) && hasNum(brokerCashMap[b])) {
+                    const c = Number(brokerCashMap[b]);
+                    totalCashEur += toEur(c, bCur);
+                    singleBrokerCashNative = c;
+                    hasAnyCash = true;
+                    usedManual = true;
+                } else if (full.cashEstimates[b] && full.cashEstimates[b].hasCashFlow) {
+                    const c = full.cashEstimates[b].amount;
+                    totalCashEur += toEur(c, bCur);
+                    singleBrokerCashNative = c;
+                    hasAnyCash = true;
+                    usedEstimate = true;
+                }
+            });
+
+            const kpiValLbl = document.getElementById('kpiValueLabel');
+            const kpiValSub = document.getElementById('kpiValueSub');
+            const kpiInvLbl = document.getElementById('kpiInvestedLabel');
+            const kpiInvSub = document.getElementById('kpiInvestedSub');
+            const kpiGainEl = document.getElementById('kpiGain');
+            const kpiRealizedEl = document.getElementById('kpiRealized');
+
+            if (isBrokerUsd) {
+                kpiValLbl.textContent = 'Valorisation ($)';
+                document.getElementById('kpiValue').textContent = fmtMoney(totalValUsd, 'USD');
+                kpiValSub.textContent = `≈ ${fmtMoney(totalValEur, 'EUR')}`;
+                kpiValSub.style.display = 'block';
+
+                kpiInvLbl.textContent = 'Investi ($)';
+                document.getElementById('kpiInvested').textContent = fmtMoney(totalInvUsd, 'USD');
+                kpiInvSub.textContent = `≈ ${fmtMoney(totalInvEur, 'EUR')}`;
+                kpiInvSub.style.display = 'block';
+
+                kpiGainEl.textContent = fmtMoney(totalGainUsd, 'USD', true);
+                kpiGainEl.style.color = totalGainUsd >= 0 ? '#a5d6a7' : '#ef9a9a';
+                document.getElementById('kpiGainPct').textContent = `(${fmtPct(totalGainPctUsd)}) · ≈ ${fmtMoney(totalGain, 'EUR', true)}`;
+
+                document.getElementById('kpiDivs').textContent = fmtMoney(totalDivsUsd, 'USD', true);
+                document.getElementById('kpiDivsSub').textContent = hasDivMeta
+                    ? `≈ ${fmtMoney(totalDivsEur, 'EUR', true)} · Brut ${fmtMoney(totalDivGrossUsd, 'USD')} · WHT ${fmtMoney(totalDivWhtUsd, 'USD')}`
+                    : `≈ ${fmtMoney(totalDivsEur, 'EUR', true)} · Détail`;
+
+                document.getElementById('kpiCash').textContent = hasAnyCash ? fmtMoney(singleBrokerCashNative, 'USD') : '—';
+                const cashSubParts = [];
+                if (hasAnyCash) {
+                    cashSubParts.push(`≈ ${fmtMoney(totalCashEur, 'EUR')}`);
+                    if (usedManual) cashSubParts.push('Saisi');
+                    else if (usedEstimate) cashSubParts.push('Estimé Supabase');
+                }
+                document.getElementById('kpiCashSub').textContent = cashSubParts.join(' · ');
+
+                kpiRealizedEl.textContent = fmtMoney(totalRealizedUsd, 'USD', true);
+                kpiRealizedEl.style.color = totalRealizedUsd >= 0 ? '#a5d6a7' : '#ef9a9a';
+                document.getElementById('kpiExtraCashSub').textContent =
+                    `≈ ${fmtMoney(totalRealizedEur, 'EUR', true)} · Int. ${fmtMoney(totalInterestUsd, 'USD', true)} · Frais ${fmtMoney(totalFeesTaxUsd, 'USD', true)}`;
+            } else {
+                kpiValLbl.textContent = 'Valorisation (€)';
+                document.getElementById('kpiValue').textContent = fmtMoney(totalValEur, 'EUR');
+                kpiValSub.style.display = 'none';
+
+                kpiInvLbl.textContent = 'Investi (€)';
+                document.getElementById('kpiInvested').textContent = fmtMoney(totalInvEur, 'EUR');
+                kpiInvSub.style.display = 'none';
+
+                kpiGainEl.textContent = fmtMoney(totalGain, 'EUR', true);
+                kpiGainEl.style.color = totalGain >= 0 ? '#a5d6a7' : '#ef9a9a';
+                document.getElementById('kpiGainPct').textContent = `(${fmtPct(totalGainPct)})`;
+
+                document.getElementById('kpiDivs').textContent = fmtMoney(totalDivsEur, 'EUR', true);
+                document.getElementById('kpiDivsSub').textContent = hasDivMeta
+                    ? `Brut ${fmtMoney(totalDivGrossEur, 'EUR')} · WHT ${fmtMoney(totalDivWhtEur, 'EUR')}`
+                    : 'Cliquer pour le détail';
+
+                document.getElementById('kpiCash').textContent = hasAnyCash ? fmtMoney(totalCashEur, 'EUR') : '—';
+                const cashSubParts = [];
+                if (hasAnyCash) {
+                    if (usedManual && usedEstimate) cashSubParts.push('Saisi + Supabase');
+                    else if (usedManual) cashSubParts.push('Saisi');
+                    else if (usedEstimate) cashSubParts.push('Estimé Supabase');
+                }
+                document.getElementById('kpiCashSub').textContent = cashSubParts.join(' · ');
+
+                kpiRealizedEl.textContent = fmtMoney(totalRealizedEur, 'EUR', true);
+                kpiRealizedEl.style.color = totalRealizedEur >= 0 ? '#a5d6a7' : '#ef9a9a';
+                document.getElementById('kpiExtraCashSub').textContent =
+                    `Intérêts ${fmtMoney(totalInterestEur, 'EUR', true)} · Frais ${fmtMoney(totalFeesTaxEur, 'EUR', true)}`;
+            }
+
+            document.getElementById('eventsCountBadge').textContent = String(eventsCount);
+
+            // Rendu selon le mode d'affichage
+            const container = document.getElementById('positionsContainer');
+            const geoSummary = document.getElementById('geoSummaryContainer');
+            const q = searchQuery.trim().toLowerCase();
+
+            if (activeView === 'broker') {
+                geoSummary.style.display = 'none';
+                const brokersToShow = activeBroker === 'ALL' ? getAllBrokers() : [activeBroker];
+                const cardsHtml = [];
+
+                brokersToShow.forEach(broker => {
+                    const bPositions = sortPositionList(
+                        brokerPositions.filter(p => p.broker === broker && matchesSearch(p, q))
+                    );
+                    const cashVal = parseFloat(brokerCashMap[broker]) || 0;
+                    const hasAnyPosInBroker = brokerPositions.some(p => p.broker === broker);
+                    if (!hasAnyPosInBroker && cashVal <= 0) return;
+                    if (q && bPositions.length === 0) return;
+
+                    const bValEur = bPositions.reduce((s, p) => s + p.valEur, 0);
+                    const bInvEur = bPositions.reduce((s, p) => s + p.invEur, 0);
+                    const bGainEur = bValEur - bInvEur;
+                    const bGainPct = bInvEur > 0 ? (bGainEur / bInvEur) * 100 : 0;
+                    const bCur = getBrokerCurrency(broker);
+                    const isOpen = expandedBrokers.has(broker);
+
+                    const bValUsd = bPositions.reduce((s, p) => s + (p.currency === 'USD' ? p.valNative : toUsd(p.valEur, 'EUR')), 0);
+                    const bInvUsd = bPositions.reduce((s, p) => s + (p.currency === 'USD' ? p.costTotal : toUsd(p.invEur, 'EUR')), 0);
+                    const bGainUsd = bValUsd - bInvUsd;
+                    const bGainPctUsd = bInvUsd > 0 ? (bGainUsd / bInvUsd) * 100 : 0;
+
+                    const groupTotalsHtml = bCur === 'USD'
+                        ? `<div class="group-totals">
+                                <div class="group-val">${fmtMoney(bValUsd, 'USD')}</div>
+                                <span class="sub-line">≈ ${fmtMoney(bValEur, 'EUR')}</span>
+                                <div class="group-gain ${bGainUsd >= 0 ? 'pos-green' : 'pos-red'}">${fmtMoney(bGainUsd, 'USD', true)} (${fmtPct(bGainPctUsd)})</div>
+                                <span class="sub-line">≈ ${fmtMoney(bGainEur, 'EUR', true)}</span>
+                            </div>`
+                        : `<div class="group-totals">
+                                <div class="group-val">${fmtMoney(bValEur, 'EUR')}</div>
+                                <div class="group-gain ${bGainEur >= 0 ? 'pos-green' : 'pos-red'}">${fmtMoney(bGainEur, 'EUR', true)} (${fmtPct(bGainPct)})</div>
+                            </div>`;
+
+                    const cashPillHtml = showCashPills
+                        ? `<button type="button" class="cash-pill" data-action="edit-cash" data-broker="${escapeHtml(broker)}" title="Modifier le solde espèces">Liquidités : ${fmtMoney(cashVal, bCur)} ✏️</button>`
+                        : '';
+
+                    cardsHtml.push(`
+                        <div class="group-card ${isOpen ? 'open' : ''}" data-broker-card="${escapeHtml(broker)}">
+                            <div class="group-header" data-action="toggle-broker" data-broker="${escapeHtml(broker)}">
+                                <div class="group-left">
+                                    ${chevronSvg('group-chevron')}
+                                    <div>
+                                        <div class="group-title-line">
+                                            <span class="group-name">${escapeHtml(displayBrokerName(broker))}</span>
+                                            <span class="cur-badge">${escapeHtml(bCur)}</span>
+                                        </div>
+                                        <div class="group-sub">${bPositions.length} ${bPositions.length > 1 ? 'tickers' : 'ticker'}</div>
+                                    </div>
+                                </div>
+                                <div class="group-right">
+                                    ${cashPillHtml}
+                                    ${groupTotalsHtml}
+                                </div>
+                            </div>
+                            <div class="group-body">
+                                <div class="ticker-list">
+                                    ${bPositions.length ? bPositions.map(p => renderTickerAccordionHtml(p, { showBrokerTag: false, showBrokerInLot: false })).join('') : '<div class="empty-state">Aucune position ouverte.</div>'}
+                                </div>
+                            </div>
+                        </div>`);
+                });
+
+                container.innerHTML = cardsHtml.length ? cardsHtml.join('') : '<div class="empty-state">Aucune position ouverte pour ce filtre.</div>';
+            } else if (activeView === 'geo') {
+                const visiblePos = brokerPositions.filter(p => matchesSearch(p, q));
+                const grandTotalEur = visiblePos.reduce((s, p) => s + p.valEur, 0);
+
+                // Regroupement par zone
+                const zoneBuckets = GEO_ZONES.map(z => {
+                    const list = sortPositionList(visiblePos.filter(p => p.zoneId === z.id));
+                    const valEur = list.reduce((s, p) => s + p.valEur, 0);
+                    const invEur = list.reduce((s, p) => s + p.invEur, 0);
+                    const gainEur = valEur - invEur;
+                    const gainPct = invEur > 0 ? (gainEur / invEur) * 100 : 0;
+                    const sharePct = grandTotalEur > 0 ? (valEur / grandTotalEur) * 100 : 0;
+                    return { ...z, positions: list, valEur, invEur, gainEur, gainPct, sharePct };
+                }).filter(z => z.positions.length > 0);
+
+                if (zoneBuckets.length > 0 && grandTotalEur > 0) {
+                    geoSummary.style.display = 'block';
+                    geoSummary.innerHTML = `
+                        <div class="geo-summary-card">
+                            <div class="geo-bar">
+                                ${zoneBuckets.map(z => `<div class="geo-bar-seg" style="width:${z.sharePct.toFixed(2)}%; background:${z.color};" title="${escapeHtml(z.label)} : ${fmtPct(z.sharePct, false)} (${fmtMoney(z.valEur, 'EUR')})"></div>`).join('')}
+                            </div>
+                            <div class="geo-legend">
+                                ${zoneBuckets.map(z => `
+                                    <span class="geo-legend-item tabular">
+                                        <span class="geo-dot" style="background:${z.color};"></span>
+                                        <strong>${escapeHtml(z.short)}</strong>
+                                        <span>${fmtPct(z.sharePct, false)} (${fmtMoney(z.valEur, 'EUR')})</span>
+                                    </span>`).join('')}
+                            </div>
+                        </div>`;
+                } else {
+                    geoSummary.style.display = 'none';
+                }
+
+                container.innerHTML = zoneBuckets.length
+                    ? zoneBuckets.map(z => {
+                        const isOpen = expandedZones.has(z.id);
+                        return `
+                            <div class="group-card ${isOpen ? 'open' : ''}">
+                                <div class="group-header" data-action="toggle-zone" data-zone="${escapeHtml(z.id)}">
+                                    <div class="group-left">
+                                        ${chevronSvg('group-chevron')}
+                                        <span class="geo-dot" style="background:${z.color}; width:12px; height:12px;"></span>
+                                        <div>
+                                            <div class="group-title-line">
+                                                <span class="group-name">${escapeHtml(z.label)}</span>
+                                                <span class="pct-badge tabular">${fmtPct(z.sharePct, false)}</span>
+                                            </div>
+                                            <div class="group-sub">${z.positions.length} ${z.positions.length > 1 ? 'lignes' : 'ligne'}</div>
+                                        </div>
+                                    </div>
+                                    <div class="group-right">
+                                        <div class="group-totals">
+                                            <div class="group-val">${fmtMoney(z.valEur, 'EUR')}</div>
+                                            <div class="group-gain ${z.gainEur >= 0 ? 'pos-green' : 'pos-red'}">${fmtMoney(z.gainEur, 'EUR', true)} (${fmtPct(z.gainPct)})</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="group-body">
+                                    <div class="ticker-list">
+                                        ${z.positions.map(p => renderTickerAccordionHtml(p, { showBrokerTag: true, showBrokerInLot: true })).join('')}
+                                    </div>
+                                </div>
+                            </div>`;
+                    }).join('')
+                    : '<div class="empty-state">Aucune position ouverte pour ce filtre.</div>';
+            } else {
+                // Mode "Par ticker" (liste à plat)
+                geoSummary.style.display = 'none';
+                const listSource = activeBroker === 'ALL' ? full.flatPositions : brokerPositions;
+                const flatSorted = sortPositionList(listSource.filter(p => matchesSearch(p, q)));
+                container.innerHTML = flatSorted.length
+                    ? `<div class="ticker-list">${flatSorted.map(p => renderTickerAccordionHtml(p, { showBrokerTag: activeBroker === 'ALL', showBrokerInLot: activeBroker === 'ALL' })).join('')}</div>`
+                    : '<div class="empty-state">Aucune position ouverte pour ce filtre.</div>';
+            }
+
+            renderHistory(filteredTx);
+            if (document.getElementById('modalEvents').open) renderEventsModal();
+        }
+
+        // --- RENDU ONGLET HISTORIQUE COMPLET ---
+        function renderTypeBadge(tx) {
+            const amt = getDivNetAmount(tx);
+            if (tx.type === 'BUY') return `<span class="badge badge-buy">ACHAT</span>`;
+            if (tx.type === 'SELL') return `<span class="badge badge-sell">VENTE</span>`;
+            if (tx.type === 'DIVIDEND') return amt < 0 ? `<span class="badge badge-wht">RETENUE</span>` : `<span class="badge badge-div">DIVIDENDE</span>`;
+            if (tx.type === 'DEPOSIT') return `<span class="badge badge-dep">DÉPÔT</span>`;
+            if (tx.type === 'WITHDRAW') return `<span class="badge badge-wit">RETRAIT</span>`;
+            if (tx.type === 'INTEREST') return `<span class="badge badge-interest">INTÉRÊTS</span>`;
+            if (tx.type === 'TAX') return `<span class="badge badge-tax">TAXE</span>`;
+            if (tx.type === 'FEE') return `<span class="badge badge-fee">FRAIS</span>`;
+            return `<span class="badge badge-fee">${escapeHtml(tx.type)}</span>`;
+        }
+
+        function renderHistory(filteredTx) {
+            const hList = document.getElementById('historyList');
+            const hq = historySearch.trim().toLowerCase();
+            const list = filteredTx.filter(tx => {
+                if (historyTypeFilter !== 'ALL' && tx.type !== historyTypeFilter) return false;
+                if (!hq) return true;
+                const hay = `${tx.date} ${tx.broker || ''} ${tx.ticker || ''} ${tx.type || ''} ${tx.position_id || ''} ${tx.notes || ''}`.toLowerCase();
+                return hay.includes(hq);
+            });
+
+            if (list.length === 0) {
+                hList.innerHTML = '<div class="empty-state">Aucune transaction pour ce filtre.</div>';
+                return;
+            }
+
+            hList.innerHTML = list.map(tx => {
+                const tk = tx.ticker ? `<strong>${escapeHtml(tx.ticker)}</strong>` : '<span style="color:#90a4ae;">—</span>';
+                const showQty = tx.type === 'BUY' || tx.type === 'SELL';
+                const cur = tx.currency || getBrokerCurrency(tx.broker);
+                const feesNum = parseFloat(tx.fees) || 0;
+                const tTime = getTxTimePart(tx);
+                const fullNote = formatTxNotes(tx);
+
+                let amountHtml = fmtMoney(tx.price, cur);
+                if (tx.type === 'DIVIDEND') {
+                    const netDiv = getDivNetAmount(tx);
+                    const divDetails = formatDivDetails(tx, cur);
+                    amountHtml = `<span class="${netDiv >= 0 ? 'pos-green' : 'pos-red'}">${fmtMoney(netDiv, cur, true)}</span>` +
+                        (divDetails ? `<span class="sub-line">${divDetails}</span>` : '');
+                } else if (isCashFlowType(tx.type)) {
+                    const cashImpact = getTxCashImpact(tx);
+                    amountHtml = `<span class="${cashImpact >= 0 ? 'pos-green' : 'pos-red'}">${fmtMoney(cashImpact, cur, true)}</span>`;
+                } else if (feesNum > 0) {
+                    amountHtml += `<span class="sub-line">Frais : ${fmtMoney(feesNum, cur)}</span>`;
+                }
+
+                return `
+                    <div class="tx-row">
+                        <div>
+                            ${escapeHtml(fmtDateFr(tx.date))}
+                            ${tTime ? `<span class="sub-line">${escapeHtml(tTime.slice(0, 5))}</span>` : ''}
+                        </div>
+                        <div><small>${escapeHtml(displayBrokerName(tx.broker))}</small></div>
+                        <div>${tk}</div>
+                        <div>${renderTypeBadge(tx)}</div>
+                        <div class="right">${showQty ? fmtQty(tx.quantity) : '—'}</div>
+                        <div class="right">${amountHtml}</div>
+                        <div class="note-trunc" title="${escapeHtml(fullNote)}">${escapeHtml(fullNote)}</div>
+                        <div class="right"><button type="button" class="lot-del-btn" data-action="delete-tx" data-id="${tx.id}" title="Supprimer">🗑️</button></div>
+                    </div>`;
+            }).join('');
+        }
+
+        // --- MODALE VENTES / DIVIDENDES ---
+        function populateEventsTickerDropdown() {
+            const sel = document.getElementById('evTickerFilter');
+            const prev = evTickerFilter;
+            const tickers = [...new Set(transactions.map(t => (t.ticker || '').trim().toUpperCase()).filter(Boolean))].sort();
+            sel.innerHTML = `<option value="ALL">Tous tickers</option>` +
+                tickers.map(tk => `<option value="${escapeHtml(tk)}">${escapeHtml(tk)}</option>`).join('');
+            sel.value = tickers.includes(prev) ? prev : 'ALL';
+            evTickerFilter = sel.value;
+        }
+
+        function renderEventsModal() {
+            populateEventsTickerDropdown();
+            const q = evSearchQuery.trim().toLowerCase();
+
+            const filtered = transactions.filter(tx => {
+                if (evBrokerFilter !== 'ALL' && tx.broker !== evBrokerFilter) return false;
+                if (evTickerFilter !== 'ALL' && (tx.ticker || '').toUpperCase() !== evTickerFilter) return false;
+                if (evTypeFilter === 'SELL_DIV' && tx.type !== 'SELL' && tx.type !== 'DIVIDEND') return false;
+                if (evTypeFilter === 'SELL' && tx.type !== 'SELL') return false;
+                if (evTypeFilter === 'DIVIDEND' && tx.type !== 'DIVIDEND') return false;
+                if (evTypeFilter === 'CASH' && !isCashFlowType(tx.type)) return false;
+                if (q) {
+                    const hay = `${tx.date} ${tx.ticker || ''} ${tx.broker || ''} ${tx.position_id || ''} ${tx.notes || ''}`.toLowerCase();
+                    if (!hay.includes(q)) return false;
+                }
+                return true;
+            });
+
+            let divsEur = 0, realizedEur = 0, sellsCount = 0, otherCashEur = 0;
+            filtered.forEach(tx => {
+                const cur = tx.currency || getBrokerCurrency(tx.broker);
+                if (tx.type === 'DIVIDEND') divsEur += toEur(getDivNetAmount(tx), cur);
+                else if (tx.type === 'SELL') {
+                    sellsCount++;
+                    const meta = lastFifoResult.eventsMeta[tx.id];
+                    if (meta) realizedEur += toEur(meta.realizedGainNative, meta.currency);
+                } else if (isCashFlowType(tx.type)) {
+                    otherCashEur += toEur(getTxCashImpact(tx), cur);
+                }
+            });
+
+            const kpiDivs = document.getElementById('evKpiDivs');
+            kpiDivs.textContent = fmtMoney(divsEur, 'EUR', true);
+            kpiDivs.className = `v ${divsEur >= 0 ? 'pos-green' : 'pos-red'}`;
+
+            const kpiReal = document.getElementById('evKpiRealized');
+            kpiReal.textContent = fmtMoney(realizedEur, 'EUR', true);
+            kpiReal.className = `v ${realizedEur >= 0 ? 'pos-green' : 'pos-red'}`;
+
+            document.getElementById('evKpiSellsCount').textContent = String(sellsCount);
+            document.getElementById('evKpiOther').textContent = fmtMoney(otherCashEur, 'EUR', true);
+
+            const listEl = document.getElementById('eventsList');
+            if (filtered.length === 0) {
+                listEl.innerHTML = '<div class="empty-state" style="border:none;">Aucune opération trouvée pour ces filtres.</div>';
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(tx => {
+                const cur = tx.currency || getBrokerCurrency(tx.broker);
+                const showQty = tx.type === 'BUY' || tx.type === 'SELL';
+                const tk = tx.ticker ? `<strong>${escapeHtml(tx.ticker)}</strong>` : '—';
+                const tTime = getTxTimePart(tx);
+                const fullNote = formatTxNotes(tx);
+                let priceHtml = fmtMoney(tx.price, cur);
+                let resHtml = '—';
+
+                if (tx.type === 'SELL') {
+                    const meta = lastFifoResult.eventsMeta[tx.id];
+                    if (meta) {
+                        const cls = meta.realizedGainNative >= 0 ? 'pos-green' : 'pos-red';
+                        resHtml = `<span class="${cls}">${fmtMoney(meta.realizedGainNative, meta.currency, true)}</span><span class="sub-line">(${fmtPct(meta.realizedPct)})</span>`;
+                    }
+                } else if (tx.type === 'DIVIDEND') {
+                    const p = getDivNetAmount(tx);
+                    const divDetails = formatDivDetails(tx, cur);
+                    priceHtml = hasNum(tx.gross_amount) ? fmtMoney(tx.gross_amount, cur) : fmtMoney(p, cur);
+                    resHtml = `<span class="${p >= 0 ? 'pos-green' : 'pos-red'}">${fmtMoney(p, cur, true)}</span>` +
+                        (divDetails ? `<span class="sub-line">${divDetails}</span>` : '');
+                } else if (isCashFlowType(tx.type)) {
+                    const impact = getTxCashImpact(tx);
+                    priceHtml = fmtMoney(Math.abs(impact), cur);
+                    resHtml = `<span class="${impact >= 0 ? 'pos-green' : 'pos-red'}">${fmtMoney(impact, cur, true)}</span>`;
+                }
+
+                return `
+                    <div class="ev-row">
+                        <div>
+                            ${escapeHtml(fmtDateFr(tx.date))}
+                            ${tTime ? `<span class="sub-line">${escapeHtml(tTime.slice(0, 5))}</span>` : ''}
+                        </div>
+                        <div><small>${escapeHtml(displayBrokerName(tx.broker))}</small></div>
+                        <div>${tk}</div>
+                        <div>${renderTypeBadge(tx)}</div>
+                        <div class="right">${showQty ? fmtQty(tx.quantity) : '—'}</div>
+                        <div class="right">${priceHtml}</div>
+                        <div class="right">${resHtml}</div>
+                        <div class="note-trunc ev-note" title="${escapeHtml(fullNote)}">${escapeHtml(fullNote)}</div>
+                        <div class="right"><button type="button" class="lot-del-btn" data-action="delete-tx-ev" data-id="${tx.id}" title="Supprimer">🗑️</button></div>
+                    </div>`;
+            }).join('');
+        }
+
+        function openEventsModal({ type = 'SELL_DIV', broker = null, ticker = 'ALL' } = {}) {
+            evTypeFilter = type;
+            evBrokerFilter = broker !== null ? broker : activeBroker;
+            evTickerFilter = ticker;
+            evSearchQuery = '';
+            document.getElementById('evSearchInput').value = '';
+            document.getElementById('evBrokerFilter').value = evBrokerFilter;
+            document.querySelectorAll('#eventsTypePills .pill-btn').forEach(b => {
+                b.classList.toggle('active', b.dataset.evtype === evTypeFilter);
+            });
+            renderEventsModal();
+            const dlg = document.getElementById('modalEvents');
+            if (!dlg.open) dlg.showModal();
+        }
+
+        // --- MODALES POSITION / LIQUIDITÉS / ZONE / TRANSACTION ---
+        function openPositionDetail(ticker, broker = 'ALL') {
+            currentDetailTicker = ticker;
+            currentDetailBroker = broker;
+            const asset = assets.find(a => (a.ticker || '').toUpperCase() === ticker) || { ticker, name: ticker, currency: 'EUR', current_price: 0 };
+            const posList = lastFifoResult.positionsByBrokerTicker.filter(p => p.ticker === ticker && (broker === 'ALL' || p.broker === broker));
+            const mixedCur = posList.length > 1 && posList.some(p => p.currency !== posList[0].currency);
+            const displayCur = mixedCur ? 'EUR' : (posList[0]?.currency || asset.currency);
+
+            const qty = posList.reduce((s, p) => s + p.qty, 0);
+            const cost = mixedCur ? posList.reduce((s, p) => s + p.invEur, 0) : posList.reduce((s, p) => s + p.costTotal, 0);
+            const valEur = posList.reduce((s, p) => s + p.valEur, 0);
+            const pru = (!mixedCur && qty > 0) ? cost / qty : 0;
+            const price = parseFloat(asset.current_price || 0);
+            const gain = mixedCur ? (valEur - cost) : ((qty * (posList[0]?.currentPrice ?? price)) - cost);
+            const divTotal = mixedCur ? posList.reduce((s, p) => s + p.divTotalEur, 0) : posList.reduce((s, p) => s + p.divTotalNative, 0);
+            const realizedTotal = mixedCur ? posList.reduce((s, p) => s + p.realizedGainEur, 0) : posList.reduce((s, p) => s + p.realizedGainNative, 0);
+
+            document.getElementById('detailTitle').textContent = ticker;
+            document.getElementById('detailSubtitle').textContent = `${asset.name} (${asset.currency})${broker !== 'ALL' ? ' • ' + displayBrokerName(broker) : ''}`;
+            document.getElementById('detailQty').textContent = fmtQty(qty);
+            document.getElementById('detailPru').textContent = mixedCur ? 'Multi-dev.' : fmtMoney(pru, displayCur);
+            const pEl = document.getElementById('detailPrice');
+            pEl.textContent = fmtMoney(price, asset.currency);
+            pEl.onclick = async () => {
+                if (await editPrice(ticker, price)) openPositionDetail(ticker, broker);
+            };
+            const gEl = document.getElementById('detailGain');
+            gEl.textContent = fmtMoney(gain, displayCur, true);
+            gEl.style.color = gain >= 0 ? 'var(--primary-color)' : 'var(--expense-color)';
+
+            const zSel = document.getElementById('detailZoneSelect');
+            zSel.innerHTML = GEO_ZONES.map(z => `<option value="${z.id}">${escapeHtml(z.label)}</option>`).join('');
+            zSel.value = getZoneIdForTicker(ticker);
+
+            document.getElementById('detailRealizedSummary').innerHTML =
+                `Dividendes : <strong>${fmtMoney(divTotal, displayCur, true)}</strong> • PV réalisée : <strong>${fmtMoney(realizedTotal, displayCur, true)}</strong>`;
+
+            const txForTicker = transactions.filter(t => (t.ticker || '').toUpperCase() === ticker && (broker === 'ALL' || t.broker === broker));
+            document.getElementById('detailTxList').innerHTML = txForTicker.length === 0
+                ? '<div class="empty-state">Aucune transaction.</div>'
+                : txForTicker.map(tx => {
+                    const txCur = tx.currency || asset.currency;
+                    const showQty = tx.type === 'BUY' || tx.type === 'SELL';
+                    const tTime = getTxTimePart(tx);
+                    const fullNote = formatTxNotes(tx);
+                    const divDetails = tx.type === 'DIVIDEND' ? formatDivDetails(tx, txCur) : '';
+                    const mainAmt = tx.type === 'DIVIDEND' ? getDivNetAmount(tx) : tx.price;
+                    return `
+                        <div style="display:flex; justify-content:space-between; align-items:center; background:#f8faf9; padding:0.55rem 0.75rem; border-radius:6px; border:1px solid #e6ece8; font-size:0.82rem; gap:0.5rem;">
+                            <div>
+                                <strong>${escapeHtml(fmtDateFr(tx.date))}${tTime ? ' ' + escapeHtml(tTime.slice(0, 5)) : ''}</strong> ${renderTypeBadge(tx)}<br>
+                                <small style="color:var(--muted-color);">${escapeHtml(displayBrokerName(tx.broker))}${fullNote ? ' • ' + escapeHtml(fullNote) : ''}</small>
+                                ${divDetails ? `<br><small style="color:var(--muted-color);">${divDetails}</small>` : ''}
+                            </div>
+                            <div style="display:flex; align-items:center; gap:0.5rem; white-space:nowrap;" class="tabular">
+                                <span>${showQty ? `<strong>${fmtQty(tx.quantity)}</strong> × ` : ''}${fmtMoney(mainAmt, txCur)}</span>
+                                <button type="button" class="lot-del-btn" data-action="delete-tx-detail" data-id="${tx.id}" title="Supprimer">🗑️</button>
+                            </div>
+                        </div>`;
+                }).join('');
+
+            const dlg = document.getElementById('modalPositionDetail');
+            if (!dlg.open) dlg.showModal();
+        }
+
+        function openCashModal(broker) {
+            currentCashBroker = broker;
+            const cur = getBrokerCurrency(broker);
+            document.getElementById('modalCashTitle').textContent = `Liquidités — ${displayBrokerName(broker)}`;
+            document.getElementById('cashAmountLabel').textContent = `Solde espèces exact (${cur === 'USD' ? '$' : '€'})`;
+            document.getElementById('cashAmountInput').value = (parseFloat(brokerCashMap[broker]) || 0).toFixed(2);
+
+            const est = lastFifoResult.cashEstimates[broker];
+            const estBox = document.getElementById('cashEstimateBox');
+            if (est && est.hasCashFlow) {
+                currentCashEstimate = est.amount;
+                document.getElementById('cashEstimateText').innerHTML =
+                    `Estimation théorique calculée d'après Supabase (dépôts, retraits, dividendes, achats/ventes, frais) : <strong>${fmtMoney(est.amount, cur)}</strong>`;
+                estBox.style.display = 'flex';
+            } else {
+                currentCashEstimate = null;
+                estBox.style.display = 'none';
+            }
+            document.getElementById('modalCash').showModal();
+        }
+
+        function openZonePicker(ticker) {
+            currentZoneTicker = ticker;
+            document.getElementById('zonePickerTitle').textContent = `Zone de ${ticker}`;
+            const sel = document.getElementById('zonePickerSelect');
+            sel.innerHTML = GEO_ZONES.map(z => `<option value="${z.id}">${escapeHtml(z.label)}</option>`).join('');
+            sel.value = getZoneIdForTicker(ticker);
+            document.getElementById('modalZonePicker').showModal();
+        }
+
+        function openAddTxModal({ ticker = '', currency = '', broker = '' } = {}) {
+            document.getElementById('formTx').reset();
+            document.getElementById('txDate').value = new Date().toISOString().split('T')[0];
+            document.getElementById('txTime').value = '';
+            document.getElementById('txGross').value = '';
+            document.getElementById('txWht').value = '';
+            document.getElementById('txCashAmount').value = '';
+            document.getElementById('txPositionId').value = '';
+            if (broker) document.getElementById('txBroker').value = broker;
+            else if (activeBroker !== 'ALL') document.getElementById('txBroker').value = activeBroker;
+            if (ticker) document.getElementById('txTicker').value = ticker;
+            if (currency) document.getElementById('txCurrency').value = currency;
+            else if (ticker) {
+                const a = assets.find(x => (x.ticker || '').toUpperCase() === ticker.toUpperCase());
+                if (a) document.getElementById('txCurrency').value = a.currency;
+            }
+            updateTxFormLabels();
+            document.getElementById('modalTx').showModal();
+        }
+
+        function updateTxFormLabels() {
+            const type = document.getElementById('txType').value;
+            const isCash = isCashFlowType(type);
+            const isDiv = type === 'DIVIDEND';
+            document.getElementById('lblTicker').textContent = isCash ? 'Actif (optionnel)' : 'Actif (Ticker)';
+            document.getElementById('txTicker').required = !isCash && !isDiv;
+            document.getElementById('lblPrice').textContent = isDiv ? 'Montant net reçu (négatif si retenue)' : (isCash ? 'Montant' : 'Prix unitaire');
+            document.getElementById('groupQty').style.display = (isCash || isDiv) ? 'none' : 'flex';
+            document.getElementById('groupFees').style.display = (isCash || isDiv) ? 'none' : 'flex';
+            document.getElementById('groupDivDetails').style.display = isDiv ? 'flex' : 'none';
+            document.getElementById('txQty').value = (isCash || isDiv) ? '0' : '1';
+        }
+
+        // --- CRUD SUPABASE ---
+        async function deleteTx(id) {
+            if (!confirm('Supprimer cette transaction ?')) return false;
+            const { error } = await supabaseClient.from('portfolio_transactions').delete().eq('id', id);
+            if (error) {
+                showError(`Erreur suppression : ${error.message}`);
+                return false;
+            }
+            await loadData();
+            return true;
+        }
+
+        async function editPrice(ticker, oldPrice) {
+            const input = prompt(`Nouveau cours pour ${ticker} :`, oldPrice);
+            if (input === null) return false;
+            const newPrice = parseFloat(String(input).replace(',', '.'));
+            if (isNaN(newPrice) || newPrice < 0) {
+                alert('Montant invalide.');
+                return false;
+            }
+            const { error } = await supabaseClient.from('portfolio_assets').update({ current_price: newPrice }).eq('ticker', ticker);
+            if (error) {
+                showError(`Erreur mise à jour du cours : ${error.message}`);
+                return false;
+            }
+            await loadData();
+            return true;
+        }
+
+        // --- ÉVÉNEMENTS ---
+        // Fermeture modales via [data-close] ou clic sur backdrop
+        document.querySelectorAll('dialog').forEach(dlg => {
+            dlg.addEventListener('click', (e) => {
+                if (e.target === dlg) dlg.close();
+            });
+        });
+        document.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.getElementById(btn.dataset.close).close();
+            });
+        });
+
+        // Header
+        const rateInput = document.getElementById('eurUsdRate');
+        const savedRate = localStorage.getItem(LS_RATE);
+        if (savedRate && !isNaN(parseFloat(savedRate))) rateInput.value = savedRate;
+        rateInput.addEventListener('input', () => {
+            localStorage.setItem(LS_RATE, rateInput.value);
+            renderAll();
+        });
+
+        document.getElementById('brokerFilter').addEventListener('change', (e) => {
+            activeBroker = e.target.value;
+            renderAll();
+        });
+        document.getElementById('btnRefresh').addEventListener('click', loadData);
+        document.getElementById('btnRetryLoad').addEventListener('click', loadData);
+        document.getElementById('kpiDivsCard').addEventListener('click', () => openEventsModal({ type: 'DIVIDEND' }));
+
+        // Onglets principaux
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                document.getElementById('tabPositions').style.display = btn.dataset.tab === 'positions' ? 'block' : 'none';
+                document.getElementById('tabHistory').style.display = btn.dataset.tab === 'history' ? 'block' : 'none';
+            });
+        });
+
+        // Sélecteur de vue (Par courtier / Par zone / Par ticker)
+        document.querySelectorAll('.seg-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                activeView = btn.dataset.view;
+                renderAll();
+            });
+        });
+
+        document.getElementById('btnOpenEvents').addEventListener('click', () => openEventsModal({ type: 'SELL_DIV' }));
+        document.getElementById('searchPositions').addEventListener('input', (e) => { searchQuery = e.target.value; renderAll(); });
+        document.getElementById('sortPositions').addEventListener('change', (e) => { sortMode = e.target.value; renderAll(); });
+
+        document.getElementById('btnExpandAll').addEventListener('click', () => {
+            if (activeView === 'broker') {
+                getAllBrokers().forEach(b => expandedBrokers.add(b));
+                lastFifoResult.positionsByBrokerTicker.forEach(p => expandedTickers.add(p.key));
+            } else if (activeView === 'geo') {
+                GEO_ZONES.forEach(z => expandedZones.add(z.id));
+                lastFifoResult.positionsByBrokerTicker.forEach(p => expandedTickers.add(p.key));
+            } else {
+                lastFifoResult.flatPositions.forEach(p => expandedTickers.add(p.key));
+                lastFifoResult.positionsByBrokerTicker.forEach(p => expandedTickers.add(p.key));
+            }
+            renderAll();
+        });
+
+        document.getElementById('btnCollapseAll').addEventListener('click', () => {
+            expandedBrokers.clear();
+            expandedZones.clear();
+            expandedTickers.clear();
+            renderAll();
+        });
+
+        document.getElementById('btnToggleCash').addEventListener('click', (e) => {
+            showCashPills = !showCashPills;
+            e.currentTarget.classList.toggle('active', showCashPills);
+            renderAll();
+        });
+
+        document.getElementById('btnResetFilters').addEventListener('click', () => {
+            searchQuery = '';
+            sortMode = 'ticker:asc';
+            document.getElementById('searchPositions').value = '';
+            document.getElementById('sortPositions').value = sortMode;
+            renderAll();
+        });
+
+        // Délégation sur positionsContainer
+        document.getElementById('positionsContainer').addEventListener('click', (e) => {
+            const target = e.target.closest('[data-action]');
+            if (!target) return;
+            const action = target.dataset.action;
+
+            if (action === 'edit-cash') {
+                e.stopPropagation();
+                openCashModal(target.dataset.broker);
+            } else if (action === 'toggle-broker') {
+                const b = target.dataset.broker;
+                if (expandedBrokers.has(b)) expandedBrokers.delete(b);
+                else expandedBrokers.add(b);
+                target.closest('.group-card')?.classList.toggle('open', expandedBrokers.has(b));
+            } else if (action === 'toggle-zone') {
+                const z = target.dataset.zone;
+                if (expandedZones.has(z)) expandedZones.delete(z);
+                else expandedZones.add(z);
+                target.closest('.group-card')?.classList.toggle('open', expandedZones.has(z));
+            } else if (action === 'pick-zone') {
+                e.stopPropagation();
+                openZonePicker(target.dataset.ticker);
+            } else if (action === 'edit-price') {
+                e.stopPropagation();
+                editPrice(target.dataset.ticker, parseFloat(target.dataset.price) || 0);
+            } else if (action === 'open-detail') {
+                e.stopPropagation();
+                openPositionDetail(target.dataset.ticker, target.dataset.broker || 'ALL');
+            } else if (action === 'open-events-ticker') {
+                e.stopPropagation();
+                openEventsModal({ type: 'SELL_DIV', broker: target.dataset.broker || 'ALL', ticker: target.dataset.ticker });
+            } else if (action === 'add-op') {
+                e.stopPropagation();
+                openAddTxModal({ ticker: target.dataset.ticker, currency: target.dataset.currency, broker: target.dataset.broker });
+            } else if (action === 'delete-tx') {
+                e.stopPropagation();
+                deleteTx(Number(target.dataset.id));
+            } else if (action === 'toggle-ticker') {
+                const key = target.dataset.key;
+                if (expandedTickers.has(key)) expandedTickers.delete(key);
+                else expandedTickers.add(key);
+                target.closest('.ticker-accordion')?.classList.toggle('open', expandedTickers.has(key));
+            }
+        });
+
+        // Historique complet
+        document.getElementById('searchHistory').addEventListener('input', (e) => { historySearch = e.target.value; renderAll(); });
+        document.getElementById('historyTypeFilter').addEventListener('change', (e) => { historyTypeFilter = e.target.value; renderAll(); });
+        document.getElementById('historyList').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-action="delete-tx"]');
+            if (btn) deleteTx(Number(btn.dataset.id));
+        });
+
+        // Modale Ventes / Dividendes
+        document.getElementById('eventsTypePills').addEventListener('click', (e) => {
+            const btn = e.target.closest('.pill-btn');
+            if (!btn) return;
+            document.querySelectorAll('#eventsTypePills .pill-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            evTypeFilter = btn.dataset.evtype;
+            renderEventsModal();
+        });
+        document.getElementById('evBrokerFilter').addEventListener('change', (e) => { evBrokerFilter = e.target.value; renderEventsModal(); });
+        document.getElementById('evTickerFilter').addEventListener('change', (e) => { evTickerFilter = e.target.value; renderEventsModal(); });
+        document.getElementById('evSearchInput').addEventListener('input', (e) => { evSearchQuery = e.target.value; renderEventsModal(); });
+        document.getElementById('eventsList').addEventListener('click', async (e) => {
+            const btn = e.target.closest('[data-action="delete-tx-ev"]');
+            if (btn) await deleteTx(Number(btn.dataset.id));
+        });
+
+        // Modale Détail Position
+        // Modale Détail Position (changement de zone -> Supabase + local)
+        document.getElementById('detailZoneSelect').addEventListener('change', async (e) => {
+            if (!currentDetailTicker) return;
+            await saveZoneForTicker(currentDetailTicker, e.target.value);
+        });
+        document.getElementById('btnDetailOpenEvents').addEventListener('click', () => {
+            document.getElementById('modalPositionDetail').close();
+            openEventsModal({ type: 'SELL_DIV', broker: currentDetailBroker || 'ALL', ticker: currentDetailTicker });
+        });
+        document.getElementById('btnAddTxForTicker').addEventListener('click', () => {
+            document.getElementById('modalPositionDetail').close();
+            openAddTxModal({ ticker: currentDetailTicker, broker: currentDetailBroker === 'ALL' ? '' : currentDetailBroker });
+        });
+        document.getElementById('detailTxList').addEventListener('click', async (e) => {
+            const btn = e.target.closest('[data-action="delete-tx-detail"]');
+            if (!btn) return;
+            const ok = await deleteTx(Number(btn.dataset.id));
+            if (ok && currentDetailTicker) openPositionDetail(currentDetailTicker, currentDetailBroker);
+        });
+
+        // Modale Liquidités
+        document.getElementById('btnApplyCashEstimate').addEventListener('click', () => {
+            if (currentCashEstimate !== null) {
+                document.getElementById('cashAmountInput').value = Math.max(0, currentCashEstimate).toFixed(2);
+            }
+        });
+        document.getElementById('formCash').addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (!currentCashBroker) return;
+            brokerCashMap[currentCashBroker] = parseFloat(document.getElementById('cashAmountInput').value) || 0;
+            saveJsonLS(LS_CASH, brokerCashMap);
+            document.getElementById('modalCash').close();
+            renderAll();
+        });
+
+        // Modale Zone Picker (changement de zone -> Supabase + local)
+        document.getElementById('formZonePicker').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!currentZoneTicker) return;
+            const chosenZone = document.getElementById('zonePickerSelect').value;
+            document.getElementById('modalZonePicker').close();
+            await saveZoneForTicker(currentZoneTicker, chosenZone);
+        });
+
+        // Modale Ajout Transaction
+        document.getElementById('btnOpenModal').addEventListener('click', () => openAddTxModal());
+        document.getElementById('txType').addEventListener('change', updateTxFormLabels);
+        document.getElementById('txTicker').addEventListener('input', (e) => {
+            const val = e.target.value.trim().toUpperCase();
+            const found = assets.find(a => (a.ticker || '').toUpperCase() === val);
+            if (found && found.currency) document.getElementById('txCurrency').value = found.currency;
+        });
+
+        // Calcul auto du dividende net quand Brut et/ou WHT sont remplis
+        const syncDividendNet = () => {
+            if (document.getElementById('txType').value !== 'DIVIDEND') return;
+            const rawG = document.getElementById('txGross').value;
+            const rawW = document.getElementById('txWht').value;
+            if (!hasNum(rawG) && !hasNum(rawW)) return;
+            const g = hasNum(rawG) ? parseFloat(rawG) : 0;
+            const w = hasNum(rawW) ? parseFloat(rawW) : 0;
+            document.getElementById('txPrice').value = (g + w).toFixed(2);
+        };
+        document.getElementById('txGross').addEventListener('input', syncDividendNet);
+        document.getElementById('txWht').addEventListener('input', syncDividendNet);
+
+        document.getElementById('formTx').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const type = document.getElementById('txType').value;
+            const dateVal = document.getElementById('txDate').value;
+            const rawTime = document.getElementById('txTime').value.trim();
+            const rawTicker = document.getElementById('txTicker').value.trim().toUpperCase();
+            const ticker = rawTicker === '' ? null : rawTicker;
+            const currency = document.getElementById('txCurrency').value;
+            const price = parseFloat(document.getElementById('txPrice').value);
+            const qty = (type === 'BUY' || type === 'SELL') ? (parseFloat(document.getElementById('txQty').value) || 0) : 0;
+            const fees = (type === 'BUY' || type === 'SELL') ? (parseFloat(document.getElementById('txFees').value) || 0) : 0;
+
+            const rawGross = document.getElementById('txGross').value;
+            const rawWht = document.getElementById('txWht').value;
+            const rawCash = document.getElementById('txCashAmount').value;
+            const rawPosId = document.getElementById('txPositionId').value.trim();
+
+            // Adapte automatiquement tx_time au format déjà utilisé par Supabase (ISO ou HH:MM:SS)
+            let txTimeToSend = null;
+            if (rawTime) {
+                const timeFull = rawTime.length === 5 ? `${rawTime}:00` : rawTime;
+                const sample = transactions.find(t => t.tx_time);
+                const expectsFullTs = sample && (String(sample.tx_time).includes('T') || String(sample.tx_time).includes('-'));
+                txTimeToSend = expectsFullTs ? `${dateVal}T${timeFull}` : timeFull;
+            }
+
+            const grossAmount = (type === 'DIVIDEND' && hasNum(rawGross)) ? parseFloat(rawGross) : null;
+            const withholdingTax = (type === 'DIVIDEND' && hasNum(rawWht)) ? parseFloat(rawWht) : null;
+            const cashAmount = hasNum(rawCash)
+                ? parseFloat(rawCash)
+                : Number(getTxCashImpact({ type, quantity: qty, price, fees }).toFixed(2));
+            const positionId = rawPosId === '' ? null : (/^\d+$/.test(rawPosId) ? Number(rawPosId) : rawPosId);
+
+            if (ticker && !assets.some(a => (a.ticker || '').toUpperCase() === ticker)) {
+                const { error: errAsset } = await supabaseClient.from('portfolio_assets').insert({
+                    ticker,
+                    name: ticker,
+                    type: 'ACTION',
+                    currency,
+                    current_price: Math.abs(price),
+                    zone: getZoneIdForTicker(ticker)
+                });
+                if (errAsset) {
+                    showError(`Erreur création actif : ${errAsset.message}`);
+                    return;
+                }
+            }
+
+            const { error: errTx } = await supabaseClient.from('portfolio_transactions').insert({
+                id: Date.now(),
+                broker: document.getElementById('txBroker').value,
+                date: dateVal,
+                tx_time: txTimeToSend,
+                ticker,
+                type,
+                quantity: qty,
+                price,
+                fees,
+                currency,
+                gross_amount: grossAmount,
+                withholding_tax: withholdingTax,
+                cash_amount: cashAmount,
+                position_id: positionId,
+                notes: document.getElementById('txNotes').value.trim() || null
+            });
+            if (errTx) {
+                showError(`Erreur enregistrement : ${errTx.message}`);
+                return;
+            }
+            document.getElementById('modalTx').close();
+            await loadData();
+        });
+
+        // --- MISE À JOUR AUTOMATIQUE DES COURS (YAHOO FINANCE) ---
+        // Table de correspondance pour les tickers européens / ETF dont le symbole Yahoo a un suffixe (.PA, .DE, etc.)
+        // Tu peux ajouter ou corriger n'importe quel ticker ici facilement :
+        const YAHOO_SYMBOL_MAP = {
+            // Actions / ETF Euronext Paris (.PA)
+            'PSP5': 'PSP5.PA',
+            'PAEEM': 'PAEEM.PA',
+            'CW8': 'CW8.PA',
+            'WPEA': 'WPEA.PA',
+            'MWRD': 'MWRD.PA',
+            'ETZ': 'ETZ.PA',
+            'SEL': 'SEL.PA',
+            'STLAP': 'STLAP.PA',
+            'ALXP': 'ALXP.PA',
+            'ORA': 'ORA.PA',
+            'AF': 'AF.PA',
+            'STM': 'STM.PA',
+            'CS': 'CS.PA',
+            'ACA': 'ACA.PA',
+            'DBG': 'DBG.PA',
+            'CEBH': 'CEBH.PA',
+            'PUST': 'PUST.PA',
+            'WSRI': 'WSRI.PA',
+            // ETF Xetra / Francfort (.DE) & Amsterdam (.AS) & Londres (.L)
+            'SXRG': 'SXRG.DE',
+            '36B3': '36B3.DE',
+            'IS0E': 'IS0E.DE',
+            'IWDA': 'IWDA.AS',
+            'SUSW': 'SUSW.L',
+            'EIMI': 'EIMI.L',
+            'IAUP': 'IAUP.L'
+        };
+
+        const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+        function getYahooSymbol(ticker) {
+            const tk = String(ticker || '').trim().toUpperCase();
+            return YAHOO_SYMBOL_MAP[tk] || tk;
+        }
+
+        async function fetchYahooPrice(symbol) {
+            const targetUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`;
+            const proxyUrls = [
+                `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`,
+                `https://corsproxy.io/?url=${encodeURIComponent(targetUrl)}`,
+                `https://cors.isomorphic-git.org/${targetUrl}`
+            ];
+
+            for (const url of proxyUrls) {
+                try {
+                    const res = await fetch(url);
+                    if (!res.ok) continue;
+                    const data = await res.json();
+                    const meta = data?.chart?.result?.[0]?.meta;
+                    const price = meta?.regularMarketPrice;
+                    if (typeof price === 'number' && !isNaN(price) && price > 0) {
+                        return { price, currency: meta.currency || null };
+                    }
+                } catch {
+                    // On essaie le relais suivant
+                }
+            }
+            return null;
+        }
+
+        async function updateLivePrices() {
+            const btn = document.getElementById('btnFetchPrices');
+            if (!btn) return;
+            const originalLabel = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = '⏳ Maj...';
+            hideError();
+
+            let updated = 0;
+            const failed = [];
+
+            // 1) Mise à jour du taux de change 1 USD = ... € (Yahoo : EURUSD=X donne 1 EUR en USD)
+            try {
+                const fx = await fetchYahooPrice('EURUSD=X');
+                if (fx && fx.price > 0) {
+                    const usdToEur = 1 / fx.price;
+                    const rateEl = document.getElementById('eurUsdRate');
+                    rateEl.value = usdToEur.toFixed(4);
+                    localStorage.setItem(LS_RATE, rateEl.value);
+                }
+            } catch {
+                // On garde le taux actuel en cas d'échec
+            }
+
+            // 2) Mise à jour de chaque actif présent dans portfolio_assets
+            for (let i = 0; i < assets.length; i++) {
+                const asset = assets[i];
+                const tk = (asset.ticker || '').trim().toUpperCase();
+                if (!tk) continue;
+
+                btn.textContent = `⏳ ${i + 1}/${assets.length}`;
+                const yahooSym = getYahooSymbol(tk);
+                const quote = await fetchYahooPrice(yahooSym);
+                await sleep(350);
+
+                if (quote && quote.price > 0) {
+                    const newPrice = Number(quote.price.toFixed(4));
+                    const { error } = await supabaseClient
+                        .from('portfolio_assets')
+                        .update({ current_price: newPrice })
+                        .eq('ticker', asset.ticker);
+
+                    if (!error) updated++;
+                    else failed.push(`${tk} (DB)`);
+                } else {
+                    failed.push(`${tk} (${yahooSym})`);
+                }
+            }
+
+            btn.disabled = false;
+            btn.textContent = originalLabel;
+
+            await loadData();
+
+            if (failed.length > 0) {
+                showError(`Cours mis à jour : ${updated}/${assets.length}. Introuvables ou à mapper dans YAHOO_SYMBOL_MAP : ${failed.join(', ')}`);
+            } else {
+                const text = document.getElementById('statusText');
+                text.textContent = `Maj OK (${updated})`;
+            }
+        }
+
+        document.getElementById('btnFetchPrices').addEventListener('click', updateLivePrices);
+
+        // Démarrage
+        loadData();
+    </script>
+</body>
+</html>
