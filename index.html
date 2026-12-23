@@ -1842,6 +1842,7 @@
         }
 
         // --- SYNCHRONISATION & CHARGEMENT SUPABASE ---
+        const FX_TICKER = 'EURUSD=X';
         let isLoadingData = false;
         let isCheckingUpdates = false;
         let isMutating = false;
@@ -1891,7 +1892,20 @@
                 if (resAssets.error) throw resAssets.error;
                 if (resTx.error) throw resTx.error;
 
-                assets = resAssets.data || [];
+                const allAssetsRows = resAssets.data || [];
+                const fxRow = allAssetsRows.find(a => String(a.ticker || '').trim().toUpperCase() === FX_TICKER);
+                assets = allAssetsRows.filter(a => String(a.ticker || '').trim().toUpperCase() !== FX_TICKER);
+
+                // Appliquer automatiquement le taux EUR/USD stocké dans Supabase (1 EUR = X USD => 1 USD = 1/X €)
+                if (fxRow && Number(fxRow.current_price) > 0) {
+                    const usdToEur = 1 / Number(fxRow.current_price);
+                    const rateEl = document.getElementById('eurUsdRate');
+                    if (rateEl) {
+                        rateEl.value = usdToEur.toFixed(4);
+                        localStorage.setItem(LS_RATE, rateEl.value);
+                    }
+                }
+
                 transactions = (resTx.data || []).sort(compareTxDesc);
 
                 let cashErrorMsg = null;
@@ -1940,8 +1954,8 @@
                     }
                 }
 
-                // Mémoriser la signature actuelle pour détecter les futures mises à jour
-                lastAssetsSig = buildAssetsSignature(assets);
+                // Mémoriser la signature sur TOUTES les lignes (EURUSD=X inclus) pour éviter une boucle de rechargement
+                lastAssetsSig = buildAssetsSignature(allAssetsRows);
                 lastCashSig = buildCashSignature(
                     Object.entries(brokerCashMap).map(([broker, cash_amount]) => ({ broker, cash_amount }))
                 );
@@ -3831,12 +3845,18 @@
 
             // 1) Mise à jour du taux de change 1 USD = ... € (Yahoo : EURUSD=X donne 1 EUR en USD)
             try {
-                const fx = await fetchYahooPrice('EURUSD=X');
+                const fx = await fetchYahooPrice(FX_TICKER);
                 if (fx && fx.price > 0) {
                     const usdToEur = 1 / fx.price;
                     const rateEl = document.getElementById('eurUsdRate');
                     rateEl.value = usdToEur.toFixed(4);
                     localStorage.setItem(LS_RATE, rateEl.value);
+
+                    // Synchroniser aussi le taux dans Supabase (si la ligne EURUSD=X existe)
+                    await supabaseClient
+                        .from('portfolio_assets')
+                        .update({ current_price: Number(fx.price.toFixed(4)) })
+                        .eq('ticker', FX_TICKER);
                 }
             } catch {
                 // On garde le taux actuel en cas d'échec
