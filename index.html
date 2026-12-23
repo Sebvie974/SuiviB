@@ -1112,6 +1112,14 @@
             white-space: nowrap;
         }
         .group-daily.flat { color: var(--muted-color); }
+        .line-daily {
+            display: block;
+            font-size: 0.69rem;
+            font-weight: 600;
+            margin-top: 2px;
+            line-height: 1.25;
+        }
+        .line-daily.flat { color: var(--muted-color); }
     </style>
 </head>
 <body>
@@ -1872,6 +1880,9 @@
         let dailySnapshots = [];
         let lastSnapshotSig = '';
         let snapshotsTableAvailable = true;
+        let assetDailySnapshots = [];
+        let lastAssetSnapshotSig = '';
+        let assetSnapshotsTableAvailable = true;
 
         function getLocalDateStr(d = new Date()) {
             const y = d.getFullYear();
@@ -2056,6 +2067,98 @@
             };
         }
 
+        function getAssetDailyDelta(p) {
+            if (!assetSnapshotsTableAvailable || assetDailySnapshots.length === 0 || !p) {
+                return { hasBaseline: false };
+            }
+            const tk = String(p.ticker || '').trim().toUpperCase();
+            if (!tk) return { hasBaseline: false };
+
+            const refAsset = assets.find(a => String(a.ticker || '').trim().toUpperCase() === tk);
+            const assetCur = (refAsset && refAsset.currency) ? refAsset.currency : p.currency;
+            const curPrice = (refAsset && Number(refAsset.current_price) > 0)
+                ? Number(refAsset.current_price)
+                : (Number(p.currentPrice) || 0);
+            if (!(curPrice > 0)) return { hasBaseline: false };
+
+            const today = getLocalDateStr();
+            let prevRow = null;
+            for (const row of assetDailySnapshots) {
+                if (String(row.ticker || '').trim().toUpperCase() !== tk) continue;
+                if (!row.snapshot_date || row.snapshot_date >= today) continue;
+                if (!(Number(row.price) > 0)) continue;
+                if (!prevRow || row.snapshot_date > prevRow.snapshot_date) {
+                    prevRow = row;
+                }
+            }
+            if (!prevRow) return { hasBaseline: false };
+            if (prevRow.currency && assetCur && prevRow.currency !== assetCur) {
+                return { hasBaseline: false };
+            }
+
+            const prevDate = prevRow.snapshot_date;
+            const prevPrice = Number(prevRow.price);
+            const qty = Number(p.qty) || 0;
+            const label = prevDate === getYesterdayDateStr()
+                ? 'veille'
+                : fmtShortDayMonth(prevDate);
+
+            let diffPriceNative = curPrice - prevPrice;
+            if (Math.abs(diffPriceNative) < 0.00005) diffPriceNative = 0;
+            let pctNative = prevPrice > 0 ? (diffPriceNative / prevPrice) * 100 : 0;
+            let deltaLineNative = qty * diffPriceNative;
+
+            let deltaLineEur = deltaLineNative;
+            let pctEur = pctNative;
+            let usedPrevFx = false;
+
+            if (assetCur === 'USD') {
+                const rateToday = getRate();
+                let fxRow = assetDailySnapshots.find(r =>
+                    String(r.ticker || '').trim().toUpperCase() === FX_TICKER &&
+                    r.snapshot_date === prevDate &&
+                    Number(r.price) > 0
+                );
+                if (!fxRow) {
+                    for (const row of assetDailySnapshots) {
+                        if (String(row.ticker || '').trim().toUpperCase() !== FX_TICKER) continue;
+                        if (!row.snapshot_date || row.snapshot_date > prevDate) continue;
+                        if (!(Number(row.price) > 0)) continue;
+                        if (!fxRow || row.snapshot_date > fxRow.snapshot_date) {
+                            fxRow = row;
+                        }
+                    }
+                }
+                const ratePrev = (fxRow && Number(fxRow.price) > 0) ? (1 / Number(fxRow.price)) : rateToday;
+                usedPrevFx = Boolean(fxRow && Number(fxRow.price) > 0);
+                const prevValEur = qty * prevPrice * ratePrev;
+                const curValEur = qty * curPrice * rateToday;
+                deltaLineEur = curValEur - prevValEur;
+                pctEur = prevValEur > 0 ? (deltaLineEur / prevValEur) * 100 : pctNative;
+            }
+
+            if (Math.abs(deltaLineNative) < 0.005) deltaLineNative = 0;
+            if (Math.abs(deltaLineEur) < 0.005) deltaLineEur = 0;
+            if (Math.abs(pctNative) < 0.0005) pctNative = 0;
+            if (Math.abs(pctEur) < 0.0005) pctEur = 0;
+
+            return {
+                hasBaseline: true,
+                prevDate,
+                label,
+                currency: assetCur,
+                prevPrice,
+                curPrice,
+                qty,
+                diffPriceNative,
+                pctNative,
+                deltaLineNative,
+                deltaLineEur,
+                pctEur,
+                usedPrevFx
+            };
+        }
+
         function buildDailyTooltip(d, cur = 'EUR') {
             if (!d || !d.hasBaseline) return '';
             const isUsd = cur === 'USD';
@@ -2098,13 +2201,56 @@
                     return;
                 }
                 lastSnapshotSig = sig;
-                // Mettre à jour le cache mémoire sans déclencher de rechargement
                 dailySnapshots = [
                     ...dailySnapshots.filter(r => r.snapshot_date !== today),
                     ...rows
                 ];
             } catch (err) {
                 console.warn('Erreur sauvegarde portfolio_daily_snapshots:', err);
+            }
+        }
+
+        async function syncAssetDailySnapshots(allAssetsRows) {
+            if (!assetSnapshotsTableAvailable || !Array.isArray(allAssetsRows) || allAssetsRows.length === 0) return;
+            const today = getLocalDateStr();
+            const rows = allAssetsRows
+                .map(a => {
+                    const tk = String(a.ticker || '').trim().toUpperCase();
+                    const price = Number(a.current_price);
+                    if (!tk || isNaN(price) || price <= 0) return null;
+                    return {
+                        snapshot_date: today,
+                        ticker: tk,
+                        currency: a.currency || (tk === FX_TICKER ? 'USD' : 'EUR'),
+                        price: Number(price.toFixed(6)),
+                        updated_at: new Date().toISOString()
+                    };
+                })
+                .filter(Boolean);
+
+            if (rows.length === 0) return;
+
+            const sig = `${today}|` + rows
+                .map(r => `${r.ticker}:${r.currency}:${r.price}`)
+                .sort()
+                .join('|');
+            if (sig === lastAssetSnapshotSig) return;
+
+            try {
+                const { error } = await supabaseClient
+                    .from('portfolio_asset_daily_snapshots')
+                    .upsert(rows, { onConflict: 'snapshot_date,ticker' });
+                if (error) {
+                    console.warn('Erreur sauvegarde portfolio_asset_daily_snapshots:', error.message);
+                    return;
+                }
+                lastAssetSnapshotSig = sig;
+                assetDailySnapshots = [
+                    ...assetDailySnapshots.filter(r => r.snapshot_date !== today),
+                    ...rows
+                ];
+            } catch (err) {
+                console.warn('Erreur sauvegarde portfolio_asset_daily_snapshots:', err);
             }
         }
 
@@ -2115,11 +2261,12 @@
             const dot = document.getElementById('statusDot');
             const text = document.getElementById('statusText');
             try {
-                const [resAssets, resTx, resCash, resSnap] = await Promise.all([
+                const [resAssets, resTx, resCash, resSnap, resAssetSnap] = await Promise.all([
                     supabaseClient.from('portfolio_assets').select('*').order('ticker'),
                     supabaseClient.from('portfolio_transactions').select('*').order('date', { ascending: false }),
                     supabaseClient.from('portfolio_cash').select('*'),
-                    supabaseClient.from('portfolio_daily_snapshots').select('*').order('snapshot_date', { ascending: false }).limit(200)
+                    supabaseClient.from('portfolio_daily_snapshots').select('*').order('snapshot_date', { ascending: false }).limit(200),
+                    supabaseClient.from('portfolio_asset_daily_snapshots').select('*').order('snapshot_date', { ascending: false }).limit(1000)
                 ]);
                 if (resAssets.error) throw resAssets.error;
                 if (resTx.error) throw resTx.error;
@@ -2131,6 +2278,15 @@
                 } else {
                     snapshotsTableAvailable = true;
                     dailySnapshots = resSnap.data || [];
+                }
+
+                if (resAssetSnap.error) {
+                    console.warn('Table portfolio_asset_daily_snapshots indisponible :', resAssetSnap.error.message);
+                    assetSnapshotsTableAvailable = false;
+                    assetDailySnapshots = [];
+                } else {
+                    assetSnapshotsTableAvailable = true;
+                    assetDailySnapshots = resAssetSnap.data || [];
                 }
 
                 const allAssetsRows = resAssets.data || [];
@@ -2210,10 +2366,11 @@
                 renderDatalist();
                 renderAll();
 
-                // Sauvegarder / actualiser la photo quotidienne du jour (silencieux)
-                if (snapshotsTableAvailable) {
-                    await syncDailySnapshots(lastFifoResult);
-                }
+                // Sauvegarder / actualiser les photos quotidiennes du jour (silencieux)
+                const snapTasks = [];
+                if (snapshotsTableAvailable) snapTasks.push(syncDailySnapshots(lastFifoResult));
+                if (assetSnapshotsTableAvailable) snapTasks.push(syncAssetDailySnapshots(allAssetsRows));
+                if (snapTasks.length > 0) await Promise.all(snapTasks);
 
                 dot.classList.remove('error');
                 dot.classList.add('online');
@@ -2517,20 +2674,29 @@
                 : '';
 
             const zoneTag = `<span class="tag-pill tag-zone" data-action="pick-zone" data-ticker="${escapeHtml(p.ticker)}" title="Cliquer pour modifier la zone">${escapeHtml(zone.short)}</span>`;
+            const weightTag = (typeof opts.weightPct === 'number' && !isNaN(opts.weightPct))
+                ? `<span class="tag-pill tag-weight" title="${escapeHtml(opts.weightTitle || 'Poids de la position')}">${escapeHtml(fmtPct(opts.weightPct, false) + (opts.weightSuffix || ''))}</span>`
+                : '';
             const fifoTag = p.hasSells ? `<span class="tag-pill tag-fifo" title="Ventes déduites par position_id / FIFO">FIFO</span>` : '';
 
-            // Poids de la ligne dans son portefeuille (hors liquidités)
-            const weightPct = (typeof opts.weightPct === 'number' && !isNaN(opts.weightPct))
-                ? Math.max(0, Math.min(100, opts.weightPct))
-                : null;
-            const weightTitle = opts.weightTitle || 'Poids dans son portefeuille (hors liquidités)';
-            const weightSuffix = opts.weightSuffix || '';
-            const weightHtml = weightPct !== null
-                ? `<div class="weight-wrap" title="${escapeHtml(weightTitle)}">
-                        <span class="weight-bar"><span class="weight-bar-fill" style="width:${weightPct.toFixed(1)}%;"></span></span>
-                        <span class="weight-text tabular">${fmtPct(weightPct, false)}${escapeHtml(weightSuffix)}</span>
-                    </div>`
-                : '';
+            // Variation par rapport à la veille (ligne par ligne)
+            const lineDelta = getAssetDailyDelta(p);
+            let dailyPriceHtml = '';
+            let dailyValHtml = '';
+            if (lineDelta.hasBaseline) {
+                const pCls = lineDelta.pctNative > 0 ? 'pos-green' : (lineDelta.pctNative < 0 ? 'pos-red' : 'flat');
+                const pArrow = lineDelta.pctNative > 0 ? '▲ ' : (lineDelta.pctNative < 0 ? '▼ ' : '');
+                const priceTip = `Cours depuis le ${fmtDateFr(lineDelta.prevDate)} : ${fmtMoney(lineDelta.prevPrice, lineDelta.currency)} → ${fmtMoney(lineDelta.curPrice, lineDelta.currency)} (${fmtMoney(lineDelta.diffPriceNative, lineDelta.currency, true)}, ${fmtPct(lineDelta.pctNative)})`;
+                dailyPriceHtml = `<span class="line-daily ${pCls}" title="${escapeHtml(priceTip)}">${pArrow}${fmtPct(lineDelta.pctNative)}</span>`;
+
+                const vCls = lineDelta.deltaLineEur > 0 ? 'pos-green' : (lineDelta.deltaLineEur < 0 ? 'pos-red' : 'flat');
+                const valTip = lineDelta.currency === 'USD'
+                    ? (lineDelta.usedPrevFx
+                        ? `Variation sur ${fmtQty(lineDelta.qty)} titres depuis le ${fmtDateFr(lineDelta.prevDate)} : ${fmtMoney(lineDelta.deltaLineNative, 'USD', true)} (${fmtPct(lineDelta.pctNative)}) · En € (change inclus) : ${fmtMoney(lineDelta.deltaLineEur, 'EUR', true)} (${fmtPct(lineDelta.pctEur)})`
+                        : `Variation sur ${fmtQty(lineDelta.qty)} titres depuis le ${fmtDateFr(lineDelta.prevDate)} : ${fmtMoney(lineDelta.deltaLineNative, 'USD', true)} (${fmtPct(lineDelta.pctNative)}) · En € : ${fmtMoney(lineDelta.deltaLineEur, 'EUR', true)}`)
+                    : `Variation sur ${fmtQty(lineDelta.qty)} titres depuis le ${fmtDateFr(lineDelta.prevDate)} : ${fmtMoney(lineDelta.deltaLineEur, 'EUR', true)} (${fmtPct(lineDelta.pctEur)})`;
+                dailyValHtml = `<span class="line-daily ${vCls}" title="${escapeHtml(valTip)}">${escapeHtml(lineDelta.label)} : ${fmtMoney(lineDelta.deltaLineEur, 'EUR', true)}</span>`;
+            }
 
             const lotsHtml = p.openLots.map(lot => {
                 const lotIsUsd = lot.currency === 'USD';
@@ -2602,6 +2768,7 @@
                             <div class="sym-top">
                                 <span class="sym-code">${escapeHtml(p.ticker)}</span>
                                 <span class="tag-pill">${lotsLabel}</span>
+                                ${weightTag}
                                 ${zoneTag}
                                 ${brokerTags}
                                 ${fifoTag}
@@ -2610,6 +2777,7 @@
                         </div>
                         <div class="right t-cours mobile-lbl" data-lbl="Cours">
                             <span class="price-editable" data-action="edit-price" data-ticker="${escapeHtml(p.ticker)}" data-price="${editPriceVal}" title="Cliquer pour modifier le cours">${fmtMoney(editPriceVal, editPriceCur)}</span>
+                            ${dailyPriceHtml}
                         </div>
                         <div class="right t-qty">${fmtQty(p.qty)}</div>
                         <div class="right t-pru mobile-lbl" data-lbl="PRU">${isMixed ? '<small style="color:var(--muted-color);">Multi-dev.</small>' : fmtMoney(p.pru, p.currency)}</div>
@@ -2621,7 +2789,7 @@
                         <div class="right t-val">
                             <strong>${fmtMoney(p.valEur, 'EUR')}</strong>
                             ${isUsd ? `<span class="sub-line">${fmtMoney(p.valNative, 'USD')}</span>` : ''}
-                            ${weightHtml}
+                            ${dailyValHtml}
                         </div>
                         <div class="summary-actions t-act">
                             <button type="button" class="icon-btn" data-action="open-detail" data-ticker="${escapeHtml(p.ticker)}" data-broker="${escapeHtml(detailBroker)}" title="Détails de la position">⋮</button>
